@@ -66,15 +66,6 @@ export default function Call() {
   // Parent gate
   const [consent, setConsent] = useState(false);
   const [allowCamera, setAllowCamera] = useState(false);
-  // Fixed on the server, randomised after mount so server and browser HTML match.
-  const [gate, setGate] = useState({ a: 7, b: 8, answer: 56 });
-  useEffect(() => {
-    const a = 6 + Math.floor(Math.random() * 4);
-    const b = 6 + Math.floor(Math.random() * 4);
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- one-time randomisation after hydration
-    setGate({ a, b, answer: a * b });
-  }, []);
-  const [gateInput, setGateInput] = useState("");
   const hero = useHeroImage();
   const clips = useHeroClips();
   const [demo, setDemo] = useState(true);
@@ -95,7 +86,6 @@ export default function Call() {
     setParentReady(p.consent);
     /* eslint-enable react-hooks/set-state-in-effect */
   }, []);
-  const gateOk = Number(gateInput) === gate.answer;
 
   const selfRef = useRef<HTMLVideoElement>(null);
   const glowRef = useRef<HTMLDivElement>(null);
@@ -481,19 +471,10 @@ export default function Call() {
               <input type="checkbox" checked={allowCamera} onChange={(e) => setAllowCamera(e.target.checked)} />
               <span>Разрешавам и камерата (по желание; без нея играта работи само с глас).</span>
             </label>
-            <label className={styles.gate}>
-              <span>Проверка за възрастен: колко е {gate.a} × {gate.b}?</span>
-              <input
-                inputMode="numeric"
-                value={gateInput}
-                onChange={(e) => setGateInput(e.target.value.replace(/\D/g, ""))}
-                aria-invalid={gateInput !== "" && !gateOk}
-              />
-            </label>
           </section>
               <button
                 className={styles.start}
-                disabled={!consent || !gateOk}
+                disabled={!consent}
                 onClick={() => {
                   savePrefs({ ...loadPrefs(), consent, demo, camera: allowCamera, memory: wantMemory });
                   setParentReady(true);
