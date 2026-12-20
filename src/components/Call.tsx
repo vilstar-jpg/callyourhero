@@ -11,6 +11,7 @@ import { useHeroImage } from "@/lib/hero-image";
 import { createDemoSession } from "@/lib/live/demo-talker";
 import { useHeroClips, SCENE_KINDS, type AnyKind, type ClipKind } from "@/lib/hero-clips";
 import HeroStage from "./HeroStage";
+import { PhoneFrame, WebSplat, SELFIE_AT_MS, type Shot } from "./Cinematic";
 import { loadPrefs } from "@/lib/prefs";
 import { MemoryRecorder } from "@/lib/live/memory";
 import styles from "./Call.module.css";
@@ -57,6 +58,8 @@ export default function Call() {
   const [info, setInfo] = useState<SessionInfo | null>(null);
   const [env, setEnv] = useState<Environment | null>(null);
   const [status, setStatus] = useState("Свързване…");
+  // Cinematic intro: wide shot -> web hits the screen -> pulled in -> selfie from the hero's phone.
+  const [shot, setShot] = useState<Shot>("wide");
   const [elapsed, setElapsed] = useState(0);
   const [captions, setCaptions] = useState<Turn[]>([]);
   const [micOn, setMicOn] = useState(true);
@@ -85,6 +88,16 @@ export default function Call() {
     setWantMemory(p.memory);
     /* eslint-enable react-hooks/set-state-in-effect */
   }, []);
+
+  useEffect(() => {
+    if (phase !== "call") return;
+    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const steps: [Shot, number][] = reduce
+      ? [["normal", 0], ["selfie", SELFIE_AT_MS]]
+      : [["wide", 0], ["web", 2200], ["pull", 3000], ["normal", 3800], ["phone", SELFIE_AT_MS - 600], ["selfie", SELFIE_AT_MS]];
+    const ids = steps.map(([k, at]) => window.setTimeout(() => setShot(k), at));
+    return () => ids.forEach((id) => window.clearTimeout(id));
+  }, [phase]);
 
   const selfRef = useRef<HTMLVideoElement>(null);
   const glowRef = useRef<HTMLDivElement>(null);
@@ -509,6 +522,12 @@ export default function Call() {
   return (
     <main className={styles.call}>
       <div className={styles.stage} style={{ background: env?.background }}>
+        <div className={`${styles.shake} ${shot === "web" ? styles.hit : ""}`}>
+        {/* Wide-shot surround: the same scene, blurred, so the sky and light match the hero. */}
+        {(clips.hasScene ? clips.urls["scene-idle"] : sceneBg) && (
+          <video src={(clips.hasScene ? clips.urls["scene-idle"] : sceneBg) ?? undefined} className={styles.cineBack} autoPlay loop muted playsInline aria-hidden />
+        )}
+        <div className={styles.cine} data-shot={shot}>
         {clips.hasScene ? (
           <div className={styles.avatar} ref={glowRef} style={{ ["--glow" as string]: MOOD_COLOR[mood] }}>
             <HeroStage urls={clips.urls} kinds={SCENE_KINDS} full active={sceneActive} onOneShotEnd={() => setOneShot(null)} />
@@ -528,6 +547,10 @@ export default function Call() {
         </div>
         </>
         )}
+        </div>
+        </div>
+        <WebSplat shot={shot} />
+        {(shot === "selfie" || shot === "phone") && <PhoneFrame flash={shot === "phone"} />}
         <header className={styles.top}>
           <div className={styles.name}>{info?.template.persona.name}</div>
           <div className={styles.meta}>
