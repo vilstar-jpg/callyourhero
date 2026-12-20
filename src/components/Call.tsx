@@ -9,7 +9,10 @@ import type { Turn } from "@/lib/agents/director";
 import { checkChildTurn, GUARD_CUES, type GuardFlag } from "@/lib/agents/guard";
 import { useHeroImage } from "@/lib/hero-image";
 import { createDemoSession } from "@/lib/live/demo-talker";
-import { useHeroClips, type ClipKind } from "@/lib/hero-clips";
+import { useHeroClips, CLIP_KINDS, CLIP_LABELS, type ClipKind } from "@/lib/hero-clips";
+import HeroStage from "./HeroStage";
+import Backdrop from "./Backdrop";
+import { MemoryRecorder } from "@/lib/live/memory";
 import styles from "./Call.module.css";
 
 type ScheduledEvent = { id: string; atSec: number; cue: string; environment?: Partial<Environment> };
@@ -63,15 +66,21 @@ export default function Call() {
   // Parent gate
   const [consent, setConsent] = useState(false);
   const [allowCamera, setAllowCamera] = useState(false);
-  const [gate] = useState(() => {
+  // Fixed on the server, randomised after mount so server and browser HTML match.
+  const [gate, setGate] = useState({ a: 7, b: 8, answer: 56 });
+  useEffect(() => {
     const a = 6 + Math.floor(Math.random() * 4);
     const b = 6 + Math.floor(Math.random() * 4);
-    return { a, b, answer: a * b };
-  });
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- one-time randomisation after hydration
+    setGate({ a, b, answer: a * b });
+  }, []);
   const [gateInput, setGateInput] = useState("");
   const hero = useHeroImage();
   const clips = useHeroClips();
   const [demo, setDemo] = useState(false);
+  const [wantMemory, setWantMemory] = useState(false);
+  const [memory, setMemory] = useState<{ audioUrl: string; ext: string; textUrl: string } | null>(null);
+  const [oneShot, setOneShot] = useState<ClipKind | null>(null);
   const [speaking, setSpeaking] = useState(false);
   const speakingRef = useRef(false);
   const [heroError, setHeroError] = useState("");
@@ -93,6 +102,7 @@ export default function Call() {
     endRequested: false,
     lastError: "",
     demoSpeaking: false,
+    memory: null as MemoryRecorder | null,
   });
 
   /** Sends a stage cue the talker reacts to but never reads aloud. */
@@ -140,8 +150,22 @@ export default function Call() {
     cancelAnimationFrame(s.raf);
     try { s.session?.close(); } catch {}
     s.recorder?.stop();
-    s.player?.close();
     s.stream?.getTracks().forEach((t) => t.stop());
+    const lines = s.transcript.map((t) => `${t.role === "user" ? "Дете" : "NEURO-SPIDER"}: ${t.text}`).join("\n");
+    const finish = () => s.player?.close();
+    if (s.memory) {
+      void s.memory.stop().then(({ blob, ext }) => {
+        const text = `Спомен от приключението (${new Date().toLocaleDateString("bg-BG")})\n\n${lines}\n`;
+        setMemory({
+          audioUrl: URL.createObjectURL(blob),
+          ext,
+          textUrl: URL.createObjectURL(new Blob([text], { type: "text/plain;charset=utf-8" })),
+        });
+        finish();
+      });
+    } else {
+      finish();
+    }
     setEndReason(reason);
     setPhase("ended");
   }, []);
@@ -166,6 +190,7 @@ export default function Call() {
       for (const fc of msg.toolCall?.functionCalls ?? []) {
         if (fc.name === "end_call") {
           s.endRequested = true;
+          setOneShot("celebrate");
           s.timers.push(setTimeout(() => endCall("assistant"), 8000)); // fallback if no turnComplete
         }
         s.session?.sendToolResponse({
@@ -261,7 +286,11 @@ export default function Call() {
         s.session?.sendRealtimeInput({ audio: { data: pcm, mimeType: "audio/pcm;rate=16000" } }),
       );
       await s.recorder.start(s.stream);
+      if (wantMemory && s.player && typeof MediaRecorder !== "undefined") {
+        try { s.memory = new MemoryRecorder(s.player, s.stream); } catch { /* recording unsupported: the call goes on */ }
+      }
     }
+    setOneShot("wave");
 
     // Camera -> Gemini, one small JPEG per second, only if the parent allowed it.
     const canvas = document.createElement("canvas");
@@ -316,7 +345,7 @@ export default function Call() {
 
     // Hard time limit: ask for a goodbye one minute before, cut off one minute after.
     const maxMs = data.template.maxMinutes * 60_000;
-    s.timers.push(setTimeout(() => cue("(СЦЕНА: Остава една минута. Обобщи и се сбогувай.)", true), maxMs - 60_000));
+    s.timers.push(setTimeout(() => { setOneShot("celebrate"); cue("(СЦЕНА: Остава една минута. Обобщи и се сбогувай.)", true); }, maxMs - 60_000));
     s.timers.push(setTimeout(() => endCall("time-limit"), maxMs + 60_000));
 
     // Glow driven by the assistant's real voice level
@@ -334,7 +363,7 @@ export default function Call() {
     step();
 
     cue("(СЦЕНА: Клиентът се свърза по видео. Започни разговора.)", true);
-  }, [allowCamera, consent, cue, demo, endCall, gateOk, onMessage, pushTranscript]);
+  }, [allowCamera, consent, cue, demo, endCall, gateOk, onMessage, pushTranscript, wantMemory]);
 
   // Attach the camera preview once the call screen is mounted.
   useEffect(() => {
@@ -392,6 +421,10 @@ export default function Call() {
               <span>Тестов режим без Gemini (безплатно, без микрофон; героят казва готови реплики).</span>
             </label>
             <label className={styles.check}>
+              <input type="checkbox" checked={wantMemory} onChange={(e) => setWantMemory(e.target.checked)} />
+              <span>Запиши спомен от разговора (аудио и текст). Остава само на този телефон, докато го запазиш; не се качва никъде.</span>
+            </label>
+            <label className={styles.check}>
               <input type="checkbox" checked={allowCamera} onChange={(e) => setAllowCamera(e.target.checked)} />
               <span>Разрешавам и камерата (по желание; без нея играта работи само с глас).</span>
             </label>
@@ -436,12 +469,13 @@ export default function Call() {
             </div>
             <div className={styles.heroPick}>
               <span className={styles.heroPickText}>
-                Видео на героя (по желание, пази се само на това устройство):{" "}
-                {clips.urls.idle ? "чака ✓" : "чака ✗"} · {clips.urls.talk ? "говори ✓" : "говори ✗"}
+                Видеа на героя (по желание, пазят се само на това устройство). Заредени:{" "}
+                {CLIP_KINDS.filter((k) => clips.urls[k]).map((k) => CLIP_LABELS[k]).join(", ") || "няма"}
               </span>
-              {(["idle", "talk"] as ClipKind[]).map((kind) => (
+              {CLIP_KINDS.map((kind) => (
                 <label key={kind} className={styles.heroBtn}>
-                  {kind === "idle" ? "Видео „чака“" : "Видео „говори“"}
+                  {clips.urls[kind] ? "✓ " : ""}
+                  {CLIP_LABELS[kind]}
                   <input
                     type="file"
                     accept="video/*"
@@ -496,6 +530,14 @@ export default function Call() {
                 : `Връзката се прекъсна веднага след началото${closeInfo ? ` (код: ${closeInfo})` : ""}. Покажи това на родителя.`}
             </p>
           )}
+          {memory && (
+            <div className={styles.heroPick}>
+              <span className={styles.heroPickText}>Спомен от приключението (само за родителя):</span>
+              <audio controls src={memory.audioUrl} style={{ width: "100%" }} />
+              <a className={styles.heroBtn} href={memory.audioUrl} download={`spomen.${memory.ext}`}>Запази аудиото</a>
+              <a className={styles.heroBtn} href={memory.textUrl} download="spomen.txt">Запази текста</a>
+            </div>
+          )}
           <button className={`${styles.start} ${styles.ghost}`} onClick={() => location.reload()}>
             Ново приключение
           </button>
@@ -505,23 +547,16 @@ export default function Call() {
   }
 
   const mood = env?.mood ?? "calm";
-  const clipSrc = (speaking ? clips.urls.talk : clips.urls.idle) ?? clips.urls.idle ?? clips.urls.talk;
+  // Which clip plays: a one-shot gesture first, then speech, then the mood of the scene.
+  const wanted: ClipKind = oneShot ?? (speaking ? "talk" : mood === "alert" ? "jump" : mood === "tense" ? "think" : "idle");
+  const activeClip: ClipKind = [wanted, speaking ? "talk" : "idle", "idle", "talk"].find((k) => clips.urls[k as ClipKind]) as ClipKind ?? "idle";
   return (
     <main className={styles.call}>
       <div className={styles.stage} style={{ background: env?.background }}>
+        <Backdrop id={info?.template.id ?? ""} />
         <div className={styles.avatar} ref={glowRef} style={{ ["--glow" as string]: MOOD_COLOR[mood] }}>
           {clips.hasAny ? (
-            <video
-              key={clipSrc}
-              src={clipSrc}
-              poster={hero.src}
-              className={styles.avatarPhoto}
-              autoPlay
-              loop
-              muted
-              playsInline
-              aria-label="NEURO-SPIDER"
-            />
+            <HeroStage urls={clips.urls} active={activeClip} poster={hero.src} onOneShotEnd={() => setOneShot(null)} />
           ) : (
             // eslint-disable-next-line @next/next/no-img-element
             <img src={hero.src} alt="NEURO-SPIDER" className={styles.avatarPhoto} />

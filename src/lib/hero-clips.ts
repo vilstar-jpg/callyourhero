@@ -7,7 +7,18 @@ import { useCallback, useEffect, useRef, useState } from "react";
  * browser's IndexedDB only: never uploaded, never sent to Gemini, never in the repo.
  * "idle" loops while the hero listens, "talk" loops while the hero speaks.
  */
-export type ClipKind = "idle" | "talk";
+export const CLIP_KINDS = ["idle", "talk", "wave", "jump", "think", "celebrate"] as const;
+export type ClipKind = (typeof CLIP_KINDS)[number];
+export const CLIP_LABELS: Record<ClipKind, string> = {
+  idle: "чака",
+  talk: "говори",
+  wave: "маха за поздрав",
+  jump: "скача (тревога)",
+  think: "мисли",
+  celebrate: "празнува",
+};
+/** Played once, then the hero goes back to idle/talk. The others loop. */
+export const ONE_SHOT: ClipKind[] = ["wave", "celebrate"];
 export const MAX_CLIP_BYTES = 30 * 1024 * 1024;
 
 const DB = "cyh_hero_clips_v1";
@@ -45,7 +56,7 @@ export function useHeroClips() {
   const load = useCallback(async () => {
     try {
       const next: Partial<Record<ClipKind, string>> = {};
-      for (const kind of ["idle", "talk"] as ClipKind[]) {
+      for (const kind of CLIP_KINDS) {
         const blob = await run<Blob | undefined>("readonly", (s) => s.get(kind));
         if (blob) {
           const u = URL.createObjectURL(blob);
