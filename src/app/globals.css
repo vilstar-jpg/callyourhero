@@ -1,0 +1,14 @@
+:root {
+  --ink: #0d1117;
+  --ink-2: #161c25;
+  --paper: #f4efe6;
+  --muted: #9aa3ae;
+  --brand: #1f6f5c;
+  --brand-2: #2fa383;
+  --danger: #e5484d;
+  --display: var(--font-unbounded), sans-serif;
+  --body: var(--font-onest), sans-serif;
+}
+* { box-sizing: border-box; margin: 0; }
+html, body { height: 100%; }
+body { font-family: var(--body); background: var(--ink); color: var(--paper); -webkit-font-smoothing: antialiased; }

@@ -1,0 +1,13 @@
+CallYourHero / NEURO-SPIDER
+Copyright 2026 CALLYOURHERO. All rights reserved.
+
+This product includes code adapted from:
+
+  google-gemini/live-api-web-console
+  https://github.com/google-gemini/live-api-web-console
+  Copyright 2024 Google LLC
+  Licensed under the Apache License, Version 2.0
+  http://www.apache.org/licenses/LICENSE-2.0
+
+  Adapted files: src/lib/live/audio-recorder.ts, src/lib/live/audio-player.ts
+  (microphone capture worklet and gapless PCM playback, rewritten and simplified).

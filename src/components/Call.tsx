@@ -1,0 +1,431 @@
+"use client";
+
+import { useCallback, useEffect, useRef, useState } from "react";
+import { GoogleGenAI, Modality, type LiveServerMessage, type Session } from "@google/genai";
+import { AudioRecorder } from "@/lib/live/audio-recorder";
+import { AudioPlayer } from "@/lib/live/audio-player";
+import type { Environment, PublicTemplate } from "@/lib/templates/schema";
+import type { Turn } from "@/lib/agents/director";
+import { checkChildTurn, GUARD_CUES, type GuardFlag } from "@/lib/agents/guard";
+import styles from "./Call.module.css";
+
+type ScheduledEvent = { id: string; atSec: number; cue: string; environment?: Partial<Environment> };
+type SessionInfo = {
+  callId: string;
+  token: string;
+  model: string;
+  template: PublicTemplate;
+  schedule: ScheduledEvent[];
+};
+type Phase = "lobby" | "connecting" | "call" | "ended";
+
+const DIRECTOR_EVERY_MS = 15_000;
+const VIDEO_FPS = 1;
+const MOOD_COLOR: Record<Environment["mood"], string> = {
+  calm: "61,220,151",
+  warm: "255,184,77",
+  alert: "77,166,255",
+  tense: "255,92,92",
+};
+
+// Material-style icon paths, same as the original CodiVibes build.
+const ICONS = {
+  mic: "M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-3.08A7 7 0 0 0 19 11h-2z",
+  micOff: "M19 11h-2c0 .74-.16 1.43-.43 2.05l1.48 1.48A6.9 6.9 0 0 0 19 11zM15 11.16V5a3 3 0 0 0-5.94-.6L15 10.34v.82zM4.27 3 3 4.27l6 6V11a3 3 0 0 0 4.47 2.6l1.53 1.53A5 5 0 0 1 7 11H5a7 7 0 0 0 6 6.92V21h2v-3.08a6.9 6.9 0 0 0 2.5-.86L19.73 21 21 19.73 4.27 3z",
+  cam: "M17 10.5V7a1 1 0 0 0-1-1H4a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-3.5l4 4v-11l-4 4z",
+  camOff: "M21 6.5l-4 4V7a1 1 0 0 0-1-1H9.82L21 17.18V6.5zM3.27 2 2 3.27 4.73 6H4a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h12c.21 0 .39-.08.54-.18L19.73 21 21 19.73 3.27 2z",
+  hangup: "M12 9c-1.6 0-3.15.25-4.6.72v3.1c0 .39-.23.74-.56.9-.98.49-1.87 1.12-2.66 1.85a1 1 0 0 1-1.41-.02L.29 13.08a1 1 0 0 1 0-1.41C3.34 8.78 7.46 7 12 7s8.66 1.78 11.71 4.67a1 1 0 0 1 0 1.41l-2.48 2.48a1 1 0 0 1-1.41.02 11.3 11.3 0 0 0-2.67-1.85 1 1 0 0 1-.56-.9v-3.1A15 15 0 0 0 12 9z",
+};
+
+function Icon({ d }: { d: string }) {
+  return (
+    <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden>
+      <path fill="currentColor" d={d} />
+    </svg>
+  );
+}
+
+export default function Call() {
+  const [phase, setPhase] = useState<Phase>("lobby");
+  const [error, setError] = useState("");
+  const [info, setInfo] = useState<SessionInfo | null>(null);
+  const [env, setEnv] = useState<Environment | null>(null);
+  const [status, setStatus] = useState("Свързване…");
+  const [elapsed, setElapsed] = useState(0);
+  const [captions, setCaptions] = useState<Turn[]>([]);
+  const [micOn, setMicOn] = useState(true);
+  const [camOn, setCamOn] = useState(true);
+  const [endReason, setEndReason] = useState("");
+  // Parent gate
+  const [consent, setConsent] = useState(false);
+  const [allowCamera, setAllowCamera] = useState(false);
+  const [gate] = useState(() => {
+    const a = 6 + Math.floor(Math.random() * 4);
+    const b = 6 + Math.floor(Math.random() * 4);
+    return { a, b, answer: a * b };
+  });
+  const [gateInput, setGateInput] = useState("");
+  const gateOk = Number(gateInput) === gate.answer;
+
+  const selfRef = useRef<HTMLVideoElement>(null);
+  const glowRef = useRef<HTMLDivElement>(null);
+  const r = useRef({
+    session: null as Session | null,
+    stream: null as MediaStream | null,
+    recorder: null as AudioRecorder | null,
+    player: null as AudioPlayer | null,
+    transcript: [] as (Turn & { t: number; flag?: GuardFlag })[],
+    timers: [] as ReturnType<typeof setTimeout>[],
+    intervals: [] as ReturnType<typeof setInterval>[],
+    raf: 0,
+    startedAt: 0,
+    ended: false,
+    endRequested: false,
+  });
+
+  /** Sends a stage cue the talker reacts to but never reads aloud. */
+  const cue = useCallback((text: string, respondNow: boolean) => {
+    r.current.session?.sendClientContent({
+      turns: [{ role: "user", parts: [{ text }] }],
+      turnComplete: respondNow,
+    });
+  }, []);
+
+  const pushTranscript = useCallback((role: Turn["role"], text: string) => {
+    if (!text.trim()) return;
+    const list = r.current.transcript;
+    const last = list[list.length - 1];
+    // Transcriptions arrive in fragments; glue consecutive fragments of one speaker.
+    if (last && last.role === role && Date.now() - last.t < 4000) {
+      last.text = `${last.text}${text}`.replace(/\s+/g, " ");
+      last.t = Date.now();
+    } else {
+      list.push({ role, text: text.trim(), t: Date.now() });
+    }
+    setCaptions(list.slice(-2).map(({ role, text }) => ({ role, text })));
+
+    // The Guardian checks every child turn as it comes in; each flag fires once per turn.
+    if (role === "user") {
+      const turn = list[list.length - 1];
+      const flag = checkChildTurn(turn.text);
+      if (flag && turn.flag !== flag) {
+        turn.flag = flag;
+        if (flag === "distress") r.current.player?.interrupt();
+        r.current.session?.sendClientContent({
+          turns: [{ role: "user", parts: [{ text: GUARD_CUES[flag] }] }],
+          turnComplete: true,
+        });
+      }
+    }
+  }, []);
+
+  const endCall = useCallback((reason: string) => {
+    const s = r.current;
+    if (s.ended) return;
+    s.ended = true;
+    s.timers.forEach(clearTimeout);
+    s.intervals.forEach(clearInterval);
+    cancelAnimationFrame(s.raf);
+    try { s.session?.close(); } catch {}
+    s.recorder?.stop();
+    s.player?.close();
+    s.stream?.getTracks().forEach((t) => t.stop());
+    setEndReason(reason);
+    setPhase("ended");
+  }, []);
+
+  const onMessage = useCallback(
+    (msg: LiveServerMessage) => {
+      const s = r.current;
+      const content = msg.serverContent;
+      if (content?.interrupted) s.player?.interrupt();
+      for (const part of content?.modelTurn?.parts ?? []) {
+        if (part.inlineData?.data && part.inlineData.mimeType?.startsWith("audio/")) {
+          s.player?.play(part.inlineData.data);
+          setStatus("Говори");
+        }
+      }
+      if (content?.inputTranscription?.text) pushTranscript("user", content.inputTranscription.text);
+      if (content?.outputTranscription?.text) pushTranscript("model", content.outputTranscription.text);
+      if (content?.turnComplete) {
+        setStatus("Слуша");
+        if (s.endRequested) s.timers.push(setTimeout(() => endCall("assistant"), 1500));
+      }
+      for (const fc of msg.toolCall?.functionCalls ?? []) {
+        if (fc.name === "end_call") {
+          s.endRequested = true;
+          s.timers.push(setTimeout(() => endCall("assistant"), 8000)); // fallback if no turnComplete
+        }
+        s.session?.sendToolResponse({
+          functionResponses: [{ id: fc.id, name: fc.name, response: { status: "ok" } }],
+        });
+      }
+      if (msg.goAway) console.warn("[live] server will close soon", msg.goAway);
+    },
+    [endCall, pushTranscript],
+  );
+
+  const startCall = useCallback(async () => {
+    setError("");
+    setPhase("connecting");
+    const s = r.current;
+    try {
+      s.stream = await navigator.mediaDevices.getUserMedia({
+        // The camera stays off unless the parent turned it on.
+        video: allowCamera ? { facingMode: "user", width: { ideal: 640 }, height: { ideal: 480 } } : false,
+        audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+      });
+    } catch {
+      setPhase("lobby");
+      setError("Нямаме достъп до микрофона" + (allowCamera ? " или камерата" : "") + ". Разрешете го в настройките на браузъра и опитайте пак.");
+      return;
+    }
+    // Created inside the click so the browser lets it play sound.
+    s.player = new AudioPlayer();
+
+    let data: SessionInfo;
+    try {
+      const res = await fetch("/api/session", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ parentConsent: consent && gateOk }),
+      });
+      data = await res.json();
+      if (!res.ok) throw new Error((data as unknown as { error?: string }).error || `HTTP ${res.status}`);
+    } catch (e) {
+      s.stream.getTracks().forEach((t) => t.stop());
+      s.player.close();
+      setPhase("lobby");
+      setError(e instanceof Error ? e.message : "Асистентът не е достъпен в момента.");
+      return;
+    }
+    setInfo(data);
+    setEnv(data.template.environment);
+
+    try {
+      const ai = new GoogleGenAI({ apiKey: data.token, httpOptions: { apiVersion: "v1beta" } });
+      s.session = await ai.live.connect({
+        model: data.model,
+        // Everything else (prompt, voice, tools) is locked into the token on the server.
+        config: { responseModalities: [Modality.AUDIO] },
+        callbacks: {
+          onmessage: onMessage,
+          onerror: (e) => console.warn("[live] error", e),
+          onclose: () => endCall("disconnected"),
+        },
+      });
+    } catch (e) {
+      console.error(e);
+      endCall("connect-failed");
+      return;
+    }
+
+    setPhase("call");
+    s.startedAt = Date.now();
+
+    // Microphone -> Gemini
+    s.recorder = new AudioRecorder((pcm) =>
+      s.session?.sendRealtimeInput({ audio: { data: pcm, mimeType: "audio/pcm;rate=16000" } }),
+    );
+    await s.recorder.start(s.stream);
+
+    // Camera -> Gemini, one small JPEG per second, only if the parent allowed it.
+    const canvas = document.createElement("canvas");
+    if (allowCamera) s.intervals.push(
+      setInterval(() => {
+        const v = selfRef.current;
+        const track = s.stream?.getVideoTracks()[0];
+        if (!v?.videoWidth || !track?.enabled) return;
+        canvas.width = 320;
+        canvas.height = Math.round((320 * v.videoHeight) / v.videoWidth);
+        canvas.getContext("2d")?.drawImage(v, 0, 0, canvas.width, canvas.height);
+        const b64 = canvas.toDataURL("image/jpeg", 0.6).split(",")[1];
+        s.session?.sendRealtimeInput({ video: { data: b64, mimeType: "image/jpeg" } });
+      }, 1000 / VIDEO_FPS),
+    );
+
+    // Timer
+    s.intervals.push(setInterval(() => setElapsed(Math.floor((Date.now() - s.startedAt) / 1000)), 1000));
+
+    // Scenario events rolled on the server for this call
+    for (const ev of data.schedule) {
+      s.timers.push(
+        setTimeout(() => {
+          if (ev.environment) setEnv((cur) => (cur ? { ...cur, ...ev.environment } : cur));
+          cue(`(СЦЕНА: ${ev.cue})`, true);
+        }, ev.atSec * 1000),
+      );
+    }
+
+    // The team: the director reviews the call in the background.
+    s.intervals.push(
+      setInterval(async () => {
+        if (s.ended || s.transcript.length === 0) return;
+        try {
+          const res = await fetch("/api/director", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              templateId: data.template.id,
+              elapsedSec: (Date.now() - s.startedAt) / 1000,
+              transcript: s.transcript.map(({ role, text }) => ({ role, text })),
+            }),
+          });
+          const d = (await res.json()) as { directive: string | null; mood: Environment["mood"] | null };
+          if (d.mood) setEnv((cur) => (cur ? { ...cur, mood: d.mood! } : cur));
+          if (d.directive) cue(`(РЕЖИСЬОР: ${d.directive})`, false);
+        } catch {
+          /* the call goes on without the director */
+        }
+      }, DIRECTOR_EVERY_MS),
+    );
+
+    // Hard time limit: ask for a goodbye one minute before, cut off one minute after.
+    const maxMs = data.template.maxMinutes * 60_000;
+    s.timers.push(setTimeout(() => cue("(СЦЕНА: Остава една минута. Обобщи и се сбогувай.)", true), maxMs - 60_000));
+    s.timers.push(setTimeout(() => endCall("time-limit"), maxMs + 60_000));
+
+    // Glow driven by the assistant's real voice level
+    const step = () => {
+      if (s.ended) return;
+      const lvl = s.player?.level() ?? 0;
+      if (glowRef.current) glowRef.current.style.setProperty("--lvl", lvl.toFixed(2));
+      s.raf = requestAnimationFrame(step);
+    };
+    step();
+
+    cue("(СЦЕНА: Клиентът се свърза по видео. Започни разговора.)", true);
+  }, [allowCamera, consent, cue, endCall, gateOk, onMessage]);
+
+  // Attach the camera preview once the call screen is mounted.
+  useEffect(() => {
+    if (phase === "call" && allowCamera && selfRef.current && r.current.stream) {
+      selfRef.current.srcObject = r.current.stream;
+    }
+  }, [phase, allowCamera]);
+
+  // Leaving the page ends the call cleanly.
+  useEffect(() => {
+    const onHide = () => endCall("tab-closed");
+    window.addEventListener("pagehide", onHide);
+    return () => window.removeEventListener("pagehide", onHide);
+  }, [endCall]);
+
+  const toggleMic = () => {
+    const on = !micOn;
+    setMicOn(on);
+    if (r.current.recorder) r.current.recorder.muted = !on;
+  };
+  const toggleCam = () => {
+    const track = r.current.stream?.getVideoTracks()[0];
+    if (!track) return;
+    track.enabled = !track.enabled;
+    setCamOn(track.enabled);
+  };
+
+  const mmss = `${String(Math.floor(elapsed / 60)).padStart(2, "0")}:${String(elapsed % 60).padStart(2, "0")}`;
+
+  if (phase === "lobby" || phase === "connecting") {
+    return (
+      <main className={styles.lobby}>
+        <div className={styles.card}>
+          <div className={styles.portraitWrap}>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src="/avatar.svg" alt="" className={styles.portrait} />
+            <span className={styles.onlineDot} aria-hidden />
+          </div>
+          <p className={styles.eyebrow}>CALLYOURHERO</p>
+          <h1 className={styles.title}>NEURO-SPIDER</h1>
+          <p className={styles.muted}>Твоят приятел робот-паяк те чака за ново приключение. Всеки път е различна мисия!</p>
+
+          <section className={styles.parent} aria-labelledby="parent-title">
+            <h2 id="parent-title" className={styles.parentTitle}>За родителя</h2>
+            <p className={styles.parentText}>
+              NEURO-SPIDER е AI робот, а не човек. Разговорът се обработва от Google Gemini и не се записва.
+              Препоръчваме да сте наблизо по време на играта.
+            </p>
+            <label className={styles.check}>
+              <input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} />
+              <span>Аз съм родител или настойник и разрешавам на детето си да говори с AI робота.</span>
+            </label>
+            <label className={styles.check}>
+              <input type="checkbox" checked={allowCamera} onChange={(e) => setAllowCamera(e.target.checked)} />
+              <span>Разрешавам и камерата (по желание; без нея играта работи само с глас).</span>
+            </label>
+            <label className={styles.gate}>
+              <span>Проверка за възрастен: колко е {gate.a} × {gate.b}?</span>
+              <input
+                inputMode="numeric"
+                value={gateInput}
+                onChange={(e) => setGateInput(e.target.value.replace(/\D/g, ""))}
+                aria-invalid={gateInput !== "" && !gateOk}
+              />
+            </label>
+          </section>
+
+          <button className={styles.start} onClick={startCall} disabled={phase === "connecting" || !consent || !gateOk}>
+            {phase === "connecting" ? "Свързване…" : "Започни приключението"}
+          </button>
+          <p className={styles.hint}>Ще бъдете помолени за достъп до микрофона{allowCamera ? " и камерата" : ""}.</p>
+          {error && <p className={styles.error}>{error}</p>}
+        </div>
+      </main>
+    );
+  }
+
+  if (phase === "ended") {
+    return (
+      <main className={styles.lobby}>
+        <div className={styles.card}>
+          <h1 className={styles.title}>Разговорът приключи</h1>
+          <p className={styles.muted}>Браво! Беше страхотно приключение. Ела пак скоро!</p>
+          {endReason === "connect-failed" && <p className={styles.error}>Връзката с асистента не успя.</p>}
+          <button className={`${styles.start} ${styles.ghost}`} onClick={() => location.reload()}>
+            Ново приключение
+          </button>
+        </div>
+      </main>
+    );
+  }
+
+  const mood = env?.mood ?? "calm";
+  return (
+    <main className={styles.call}>
+      <div className={styles.stage} style={{ background: env?.background }}>
+        <div className={styles.avatar} ref={glowRef} style={{ ["--glow" as string]: MOOD_COLOR[mood] }}>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src="/avatar.svg" alt="NEURO-SPIDER" className={styles.avatarPhoto} />
+        </div>
+        <header className={styles.top}>
+          <div className={styles.name}>{info?.template.persona.name}</div>
+          <div className={styles.meta}>
+            <span className={styles.recDot} /> {status} · {mmss} · {env?.name}
+          </div>
+        </header>
+        {allowCamera && (
+          <video ref={selfRef} className={`${styles.self} ${camOn ? "" : styles.off}`} autoPlay playsInline muted />
+        )}
+        <div className={styles.captions} aria-live="polite">
+          {captions.map((c, i) => (
+            <div key={i} className={`${styles.cap} ${c.role === "user" ? styles.capUser : ""}`}>
+              {c.text.length > 220 ? `…${c.text.slice(-220)}` : c.text}
+            </div>
+          ))}
+        </div>
+      </div>
+      <nav className={styles.controls}>
+        <button className={`${styles.ctl} ${micOn ? "" : styles.ctlOff}`} onClick={toggleMic} aria-label="Микрофон">
+          <Icon d={micOn ? ICONS.mic : ICONS.micOff} />
+        </button>
+        {allowCamera && (
+          <button className={`${styles.ctl} ${camOn ? "" : styles.ctlOff}`} onClick={toggleCam} aria-label="Камера">
+            <Icon d={camOn ? ICONS.cam : ICONS.camOff} />
+          </button>
+        )}
+        <button className={`${styles.ctl} ${styles.end}`} onClick={() => endCall("user")} aria-label="Затвори">
+          <Icon d={ICONS.hangup} />
+        </button>
+      </nav>
+    </main>
+  );
+}
