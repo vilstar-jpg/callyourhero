@@ -1,9 +1,10 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useHeroImage } from "@/lib/hero-image";
 import { useHeroClips, assignClips, CLIP_KINDS, CLIP_LABELS } from "@/lib/hero-clips";
+import { loadPrefs, savePrefs, clearPrefs, DEFAULT_PREFS, type Prefs } from "@/lib/prefs";
 import styles from "./Call.module.css";
 
 /** One-time setup for the adult: the hero's picture and videos, kept on this device only. */
@@ -11,6 +12,16 @@ export default function Setup() {
   const hero = useHeroImage();
   const clips = useHeroClips();
   const [msg, setMsg] = useState("");
+  const [prefs, setPrefs] = useState<Prefs>(DEFAULT_PREFS);
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- one-time read of device storage after mount
+    setPrefs(loadPrefs());
+  }, []);
+  const update = (patch: Partial<Prefs>) => {
+    const next = { ...prefs, ...patch };
+    setPrefs(next);
+    savePrefs(next);
+  };
 
   async function onVideos(files: FileList | null) {
     if (!files?.length) return;
@@ -32,6 +43,24 @@ export default function Setup() {
       <div className={styles.card}>
         <h1 className={styles.title}>Настройки на героя</h1>
         <p className={styles.muted}>Правят се веднъж. Всичко остава само на това устройство и не се качва никъде.</p>
+
+        <div className={styles.heroPick}>
+          <label className={styles.check}>
+            <input type="checkbox" checked={!prefs.demo} onChange={(e) => update({ demo: !e.target.checked })} />
+            <span>Разговор на живо с Gemini и глас (харчи кредит). Изключено = безплатен демо режим без глас.</span>
+          </label>
+          <label className={styles.check}>
+            <input type="checkbox" checked={prefs.camera} onChange={(e) => update({ camera: e.target.checked })} />
+            <span>Разрешавам камерата на детето (по желание).</span>
+          </label>
+          <label className={styles.check}>
+            <input type="checkbox" checked={prefs.memory} onChange={(e) => update({ memory: e.target.checked })} />
+            <span>Записвай спомен (аудио и текст), само на това устройство.</span>
+          </label>
+          <button type="button" className={styles.heroLink} onClick={() => { clearPrefs(); setPrefs(DEFAULT_PREFS); setMsg("Съгласието е изтрито. Ще бъде поискано пак."); }}>
+            Изтрий съгласието и започни отначало
+          </button>
+        </div>
 
         <div className={styles.heroPick}>
           <span className={styles.heroPickText}>Снимка на героя</span>
