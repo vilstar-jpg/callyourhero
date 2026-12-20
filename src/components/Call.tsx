@@ -114,6 +114,7 @@ export default function Call() {
     lastError: "",
     demoSpeaking: false,
     memory: null as MemoryRecorder | null,
+    callId: "",
   });
 
   /** Sends a stage cue the talker reacts to but never reads aloud. */
@@ -159,6 +160,14 @@ export default function Call() {
     s.timers.forEach(clearTimeout);
     s.intervals.forEach(clearInterval);
     cancelAnimationFrame(s.raf);
+    if (s.callId) {
+      void fetch(`/api/calls/${s.callId}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ durationSec: (Date.now() - s.startedAt) / 1000, reason }),
+        keepalive: true,
+      }).catch(() => {});
+    }
     void wakeRef.current?.release().catch(() => {});
     try { s.session?.close(); } catch {}
     s.recorder?.stop();
@@ -249,6 +258,7 @@ export default function Call() {
       return;
     }
     setInfo(data);
+    s.callId = data.callId;
     setEnv(data.template.environment);
 
     try {
