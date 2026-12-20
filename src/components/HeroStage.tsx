@@ -7,7 +7,7 @@ import styles from "./Call.module.css";
 type Props = {
   urls: Partial<Record<ClipKind, string>>;
   active: ClipKind;
-  poster: string;
+  poster?: string;
   onOneShotEnd: () => void;
 };
 
