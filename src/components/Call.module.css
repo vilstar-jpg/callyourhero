@@ -99,3 +99,8 @@
   background: var(--ink); color: var(--paper); font: 600 16px var(--body); text-align: center;
 }
 .gate input[aria-invalid="true"] { border-color: #ff8a8d; }
+
+.unlockInput {
+  width: 100%; min-height: 48px; margin-bottom: 16px; padding: 0 16px; border-radius: 12px; font: inherit; font-size: 18px;
+  color: inherit; background: rgba(255, 255, 255, 0.06); border: 1px solid rgba(244, 239, 230, 0.25);
+}
