@@ -1,22 +1,26 @@
 "use client";
 
 import { useEffect, useRef } from "react";
-import { CLIP_KINDS, ONE_SHOT, type ClipKind } from "@/lib/hero-clips";
+import { CLIP_KINDS, ONE_SHOT, type AnyKind } from "@/lib/hero-clips";
 import styles from "./Call.module.css";
 
 type Props = {
-  urls: Partial<Record<ClipKind, string>>;
-  active: ClipKind;
+  urls: Partial<Record<AnyKind, string>>;
+  active: AnyKind;
+  /** Which clips to stack; defaults to the hero set. */
+  kinds?: readonly AnyKind[];
+  /** Full-scene mode: the video fills the whole stage instead of a card. */
+  full?: boolean;
   poster?: string;
   onOneShotEnd: () => void;
 };
 
 /** One <video> per available clip; the active one fades in over the others. */
-export default function HeroStage({ urls, active, poster, onOneShotEnd }: Props) {
-  const refs = useRef<Partial<Record<ClipKind, HTMLVideoElement | null>>>({});
+export default function HeroStage({ urls, active, kinds = CLIP_KINDS, full, poster, onOneShotEnd }: Props) {
+  const refs = useRef<Partial<Record<AnyKind, HTMLVideoElement | null>>>({});
 
   useEffect(() => {
-    for (const kind of CLIP_KINDS) {
+    for (const kind of kinds) {
       const v = refs.current[kind];
       if (!v) continue;
       if (kind === active) {
@@ -28,11 +32,11 @@ export default function HeroStage({ urls, active, poster, onOneShotEnd }: Props)
         }, 450);
       }
     }
-  }, [active]);
+  }, [active, kinds]);
 
   return (
-    <div className={styles.clipStack} role="img" aria-label="NEURO-SPIDER">
-      {CLIP_KINDS.map((kind) =>
+    <div className={`${styles.clipStack} ${full ? styles.clipFull : ""}`} role="img" aria-label="NEURO-SPIDER">
+      {kinds.map((kind) =>
         urls[kind] ? (
           <video
             key={kind}

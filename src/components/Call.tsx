@@ -9,7 +9,7 @@ import type { Turn } from "@/lib/agents/director";
 import { checkChildTurn, GUARD_CUES, type GuardFlag } from "@/lib/agents/guard";
 import { useHeroImage } from "@/lib/hero-image";
 import { createDemoSession } from "@/lib/live/demo-talker";
-import { useHeroClips, type ClipKind } from "@/lib/hero-clips";
+import { useHeroClips, SCENE_KINDS, type AnyKind, type ClipKind } from "@/lib/hero-clips";
 import HeroStage from "./HeroStage";
 import { loadPrefs, savePrefs } from "@/lib/prefs";
 import { MemoryRecorder } from "@/lib/live/memory";
@@ -522,10 +522,22 @@ export default function Call() {
   // Which clip plays: a one-shot gesture first, then speech, then the mood of the scene.
   const wanted: ClipKind = oneShot ?? (speaking ? "talk" : mood === "alert" ? "jump" : mood === "tense" ? "think" : "idle");
   const activeClip: ClipKind = [wanted, speaking ? "talk" : "idle", "idle", "talk"].find((k) => clips.urls[k as ClipKind]) as ClipKind ?? "idle";
+  // Full-scene clips (hero already inside the city) replace the hero card and the background.
+  const sceneWanted = (oneShot ? `scene-${oneShot === "jump" ? "alert" : oneShot}` : speaking ? "scene-talk" : mood === "alert" ? "scene-alert" : mood === "tense" ? "scene-think" : "scene-idle") as AnyKind;
+  const sceneActive = ([sceneWanted, speaking ? "scene-talk" : "scene-idle", "scene-idle", "scene-talk"] as AnyKind[]).find((k) => clips.urls[k]) ?? "scene-idle";
+  const sceneBg = (info?.template.id ? clips.urls[`bg-${info.template.id}` as AnyKind] : undefined) ?? null;
   return (
     <main className={styles.call}>
       <div className={styles.stage} style={{ background: env?.background }}>
+        {clips.hasScene ? (
+          <div className={styles.avatar} ref={glowRef} style={{ ["--glow" as string]: MOOD_COLOR[mood] }}>
+            <HeroStage urls={clips.urls} kinds={SCENE_KINDS} full active={sceneActive} onOneShotEnd={() => setOneShot(null)} />
+          </div>
+        ) : (
+        <>
         <div className={styles.backdropDark} aria-hidden />
+        {sceneBg && <video key={sceneBg} src={sceneBg} className={styles.sceneBg} autoPlay loop muted playsInline aria-hidden />}
+        <div className={styles.sceneShade} aria-hidden />
         <div className={styles.avatar} ref={glowRef} style={{ ["--glow" as string]: MOOD_COLOR[mood] }}>
           {clips.hasAny ? (
             <HeroStage urls={clips.urls} active={activeClip} poster={hero.src || undefined} onOneShotEnd={() => setOneShot(null)} />
@@ -534,6 +546,8 @@ export default function Call() {
             <img src={hero.src} alt="NEURO-SPIDER" className={styles.avatarPhoto} />
           ) : null}
         </div>
+        </>
+        )}
         <header className={styles.top}>
           <div className={styles.name}>{info?.template.persona.name}</div>
           <div className={styles.meta}>
