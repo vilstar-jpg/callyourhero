@@ -8,6 +8,7 @@ import type { Environment, PublicTemplate } from "@/lib/templates/schema";
 import type { Turn } from "@/lib/agents/director";
 import { checkChildTurn, GUARD_CUES, type GuardFlag } from "@/lib/agents/guard";
 import { useHeroImage } from "@/lib/hero-image";
+import { useHeroClips, type ClipKind } from "@/lib/hero-clips";
 import styles from "./Call.module.css";
 
 type ScheduledEvent = { id: string; atSec: number; cue: string; environment?: Partial<Environment> };
@@ -68,6 +69,9 @@ export default function Call() {
   });
   const [gateInput, setGateInput] = useState("");
   const hero = useHeroImage();
+  const clips = useHeroClips();
+  const [speaking, setSpeaking] = useState(false);
+  const speakingRef = useRef(false);
   const [heroError, setHeroError] = useState("");
   const gateOk = Number(gateInput) === gate.answer;
 
@@ -304,6 +308,11 @@ export default function Call() {
       if (s.ended) return;
       const lvl = s.player?.level() ?? 0;
       if (glowRef.current) glowRef.current.style.setProperty("--lvl", lvl.toFixed(2));
+      const now = lvl > 0.04;
+      if (now !== speakingRef.current) {
+        speakingRef.current = now;
+        setSpeaking(now);
+      }
       s.raf = requestAnimationFrame(step);
     };
     step();
@@ -405,6 +414,42 @@ export default function Call() {
               )}
               {heroError && <p className={styles.error}>{heroError}</p>}
             </div>
+            <div className={styles.heroPick}>
+              <span className={styles.heroPickText}>
+                Видео на героя (по желание, пази се само на това устройство):{" "}
+                {clips.urls.idle ? "чака ✓" : "чака ✗"} · {clips.urls.talk ? "говори ✓" : "говори ✗"}
+              </span>
+              {(["idle", "talk"] as ClipKind[]).map((kind) => (
+                <label key={kind} className={styles.heroBtn}>
+                  {kind === "idle" ? "Видео „чака“" : "Видео „говори“"}
+                  <input
+                    type="file"
+                    accept="video/*"
+                    hidden
+                    onChange={async (e) => {
+                      const file = e.target.files?.[0];
+                      e.target.value = "";
+                      if (!file) return;
+                      setHeroError("");
+                      try {
+                        await clips.choose(kind, file);
+                      } catch (err) {
+                        setHeroError(
+                          (err as Error).message === "too-big"
+                            ? "Видеото е над 30 MB. Направи го по-кратко (5–8 сек)."
+                            : "Това видео не може да се отвори.",
+                        );
+                      }
+                    }}
+                  />
+                </label>
+              ))}
+              {clips.hasAny && (
+                <button type="button" className={styles.heroLink} onClick={() => void clips.reset()}>
+                  Изтрий видеата
+                </button>
+              )}
+            </div>
           </section>
 
           <button className={styles.start} onClick={startCall} disabled={phase === "connecting" || !consent || !gateOk}>
@@ -440,12 +485,27 @@ export default function Call() {
   }
 
   const mood = env?.mood ?? "calm";
+  const clipSrc = (speaking ? clips.urls.talk : clips.urls.idle) ?? clips.urls.idle ?? clips.urls.talk;
   return (
     <main className={styles.call}>
       <div className={styles.stage} style={{ background: env?.background }}>
         <div className={styles.avatar} ref={glowRef} style={{ ["--glow" as string]: MOOD_COLOR[mood] }}>
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={hero.src} alt="NEURO-SPIDER" className={styles.avatarPhoto} />
+          {clips.hasAny ? (
+            <video
+              key={clipSrc}
+              src={clipSrc}
+              poster={hero.src}
+              className={styles.avatarPhoto}
+              autoPlay
+              loop
+              muted
+              playsInline
+              aria-label="NEURO-SPIDER"
+            />
+          ) : (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={hero.src} alt="NEURO-SPIDER" className={styles.avatarPhoto} />
+          )}
         </div>
         <header className={styles.top}>
           <div className={styles.name}>{info?.template.persona.name}</div>
