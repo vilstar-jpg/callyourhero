@@ -94,12 +94,6 @@
 .parentText { font-size: 14px; color: var(--muted); line-height: 1.45; margin-bottom: 12px; }
 .check { display: flex; gap: 10px; align-items: flex-start; font-size: 14px; line-height: 1.4; margin-bottom: 10px; cursor: pointer; }
 .check input { width: 20px; height: 20px; margin-top: 1px; flex: none; accent-color: var(--brand-2); }
-.gate { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: 14px; }
-.gate input {
-  width: 72px; min-height: 44px; border-radius: 10px; border: 1px solid rgba(244, 239, 230, 0.25);
-  background: var(--ink); color: var(--paper); font: 600 16px var(--body); text-align: center;
-}
-.gate input[aria-invalid="true"] { border-color: #ff8a8d; }
 
 .unlockInput {
   width: 100%; min-height: 48px; margin-bottom: 16px; padding: 0 16px; border-radius: 12px; font: inherit; font-size: 18px;
