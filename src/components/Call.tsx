@@ -8,6 +8,7 @@ import type { Environment, PublicTemplate } from "@/lib/templates/schema";
 import type { Turn } from "@/lib/agents/director";
 import { checkChildTurn, GUARD_CUES, type GuardFlag } from "@/lib/agents/guard";
 import { useHeroImage } from "@/lib/hero-image";
+import { createDemoSession } from "@/lib/live/demo-talker";
 import { useHeroClips, type ClipKind } from "@/lib/hero-clips";
 import styles from "./Call.module.css";
 
@@ -70,6 +71,7 @@ export default function Call() {
   const [gateInput, setGateInput] = useState("");
   const hero = useHeroImage();
   const clips = useHeroClips();
+  const [demo, setDemo] = useState(false);
   const [speaking, setSpeaking] = useState(false);
   const speakingRef = useRef(false);
   const [heroError, setHeroError] = useState("");
@@ -90,6 +92,7 @@ export default function Call() {
     ended: false,
     endRequested: false,
     lastError: "",
+    demoSpeaking: false,
   });
 
   /** Sends a stage cue the talker reacts to but never reads aloud. */
@@ -179,7 +182,7 @@ export default function Call() {
     setPhase("connecting");
     const s = r.current;
     try {
-      s.stream = await navigator.mediaDevices.getUserMedia({
+      if (!demo) s.stream = await navigator.mediaDevices.getUserMedia({
         // The camera stays off unless the parent turned it on.
         video: allowCamera ? { facingMode: "user", width: { ideal: 640 }, height: { ideal: 480 } } : false,
         audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true },
@@ -197,12 +200,12 @@ export default function Call() {
       const res = await fetch("/api/session", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ parentConsent: consent && gateOk }),
+        body: JSON.stringify({ parentConsent: consent && gateOk, demo }),
       });
       data = await res.json();
       if (!res.ok) throw new Error((data as unknown as { error?: string }).error || `HTTP ${res.status}`);
     } catch (e) {
-      s.stream.getTracks().forEach((t) => t.stop());
+      s.stream?.getTracks().forEach((t) => t.stop());
       s.player.close();
       setPhase("lobby");
       setError(e instanceof Error ? e.message : "Асистентът не е достъпен в момента.");
@@ -212,26 +215,37 @@ export default function Call() {
     setEnv(data.template.environment);
 
     try {
-      const ai = new GoogleGenAI({ apiKey: data.token, httpOptions: { apiVersion: "v1beta" } });
-      s.session = await ai.live.connect({
-        model: data.model,
-        // Everything else (prompt, voice, tools) is locked into the token on the server.
-        config: { responseModalities: [Modality.AUDIO] },
-        callbacks: {
-          onmessage: onMessage,
-          onerror: (e) => {
-            console.warn("[live] error", e);
-            r.current.lastError = e instanceof ErrorEvent ? e.message : "";
+      if (demo) {
+        s.session = createDemoSession({
+          onSpeaking: (on) => {
+            r.current.demoSpeaking = on;
+            setStatus(on ? "Говори" : "Слуша");
           },
-          onclose: (e) => {
-            // Keep the server's reason: it says whether the key, model or request was refused.
-            const info = [e?.code, e?.reason || r.current.lastError].filter(Boolean).join(" ");
-            console.warn("[live] closed", info);
-            setCloseInfo(info);
-            endCall("disconnected");
+          onLine: (text) => pushTranscript("model", text),
+          onEnd: () => endCall("assistant"),
+        }) as unknown as Session;
+      } else {
+        const ai = new GoogleGenAI({ apiKey: data.token, httpOptions: { apiVersion: "v1beta" } });
+        s.session = await ai.live.connect({
+          model: data.model,
+          // Everything else (prompt, voice, tools) is locked into the token on the server.
+          config: { responseModalities: [Modality.AUDIO] },
+          callbacks: {
+            onmessage: onMessage,
+            onerror: (e) => {
+              console.warn("[live] error", e);
+              r.current.lastError = e instanceof ErrorEvent ? e.message : "";
+            },
+            onclose: (e) => {
+              // Keep the server's reason: it says whether the key, model or request was refused.
+              const info = [e?.code, e?.reason || r.current.lastError].filter(Boolean).join(" ");
+              console.warn("[live] closed", info);
+              setCloseInfo(info);
+              endCall("disconnected");
+            },
           },
-        },
-      });
+        });
+      }
     } catch (e) {
       console.error(e);
       endCall("connect-failed");
@@ -242,14 +256,16 @@ export default function Call() {
     s.startedAt = Date.now();
 
     // Microphone -> Gemini
-    s.recorder = new AudioRecorder((pcm) =>
-      s.session?.sendRealtimeInput({ audio: { data: pcm, mimeType: "audio/pcm;rate=16000" } }),
-    );
-    await s.recorder.start(s.stream);
+    if (!demo && s.stream) {
+      s.recorder = new AudioRecorder((pcm) =>
+        s.session?.sendRealtimeInput({ audio: { data: pcm, mimeType: "audio/pcm;rate=16000" } }),
+      );
+      await s.recorder.start(s.stream);
+    }
 
     // Camera -> Gemini, one small JPEG per second, only if the parent allowed it.
     const canvas = document.createElement("canvas");
-    if (allowCamera) s.intervals.push(
+    if (allowCamera && !demo) s.intervals.push(
       setInterval(() => {
         const v = selfRef.current;
         const track = s.stream?.getVideoTracks()[0];
@@ -278,7 +294,7 @@ export default function Call() {
     // The team: the director reviews the call in the background.
     s.intervals.push(
       setInterval(async () => {
-        if (s.ended || s.transcript.length === 0) return;
+        if (demo || s.ended || s.transcript.length === 0) return;
         try {
           const res = await fetch("/api/director", {
             method: "POST",
@@ -306,7 +322,7 @@ export default function Call() {
     // Glow driven by the assistant's real voice level
     const step = () => {
       if (s.ended) return;
-      const lvl = s.player?.level() ?? 0;
+      const lvl = s.demoSpeaking ? 0.5 : (s.player?.level() ?? 0);
       if (glowRef.current) glowRef.current.style.setProperty("--lvl", lvl.toFixed(2));
       const now = lvl > 0.04;
       if (now !== speakingRef.current) {
@@ -318,7 +334,7 @@ export default function Call() {
     step();
 
     cue("(СЦЕНА: Клиентът се свърза по видео. Започни разговора.)", true);
-  }, [allowCamera, consent, cue, endCall, gateOk, onMessage]);
+  }, [allowCamera, consent, cue, demo, endCall, gateOk, onMessage, pushTranscript]);
 
   // Attach the camera preview once the call screen is mounted.
   useEffect(() => {
@@ -370,6 +386,10 @@ export default function Call() {
             <label className={styles.check}>
               <input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} />
               <span>Аз съм родител или настойник и разрешавам на детето си да говори с AI робота.</span>
+            </label>
+            <label className={styles.check}>
+              <input type="checkbox" checked={demo} onChange={(e) => setDemo(e.target.checked)} />
+              <span>Тестов режим без Gemini (безплатно, без микрофон; героят казва готови реплики).</span>
             </label>
             <label className={styles.check}>
               <input type="checkbox" checked={allowCamera} onChange={(e) => setAllowCamera(e.target.checked)} />
