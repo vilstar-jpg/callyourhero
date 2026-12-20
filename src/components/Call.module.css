@@ -104,3 +104,13 @@
   width: 100%; min-height: 48px; margin-bottom: 16px; padding: 0 16px; border-radius: 12px; font: inherit; font-size: 18px;
   color: inherit; background: rgba(255, 255, 255, 0.06); border: 1px solid rgba(244, 239, 230, 0.25);
 }
+/* ---------- hero picture picker (parent only, stays on device) ---------- */
+.heroPick { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-top: 14px; padding-top: 14px; border-top: 1px solid rgba(244, 239, 230, 0.1); font-size: 14px; }
+.heroPickText { flex: 1 1 100%; color: var(--muted); }
+.heroBtn {
+  display: inline-flex; align-items: center; min-height: 40px; padding: 0 16px; border-radius: 12px; cursor: pointer;
+  border: 1px solid rgba(244, 239, 230, 0.25); color: inherit;
+}
+.heroBtn:focus-within { outline: 2px solid var(--brand-2); outline-offset: 2px; }
+.heroLink { background: none; border: 0; color: var(--brand-2); font: inherit; text-decoration: underline; cursor: pointer; min-height: 40px; }
+.portrait, .avatarPhoto { object-position: 50% 25%; }

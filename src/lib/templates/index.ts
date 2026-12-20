@@ -1,10 +1,10 @@
-import spaceMission from "../../../templates/space-mission.json";
-import museumDetectives from "../../../templates/museum-detectives.json";
-import jungleExpedition from "../../../templates/jungle-expedition.json";
+import cityRooftops from "../../../templates/city-rooftops.json";
+import cityNeonNight from "../../../templates/city-neon-night.json";
+import cityBridgeBuilders from "../../../templates/city-bridge-builders.json";
 import { TemplateSchema, type ScenarioEvent, type Template } from "./schema";
 
 /** All scenario templates, validated once at module load so a broken JSON fails fast. */
-export const TEMPLATES: readonly Template[] = [spaceMission, museumDetectives, jungleExpedition].map((raw) =>
+export const TEMPLATES: readonly Template[] = [cityRooftops, cityNeonNight, cityBridgeBuilders].map((raw) =>
   TemplateSchema.parse(raw),
 );
 

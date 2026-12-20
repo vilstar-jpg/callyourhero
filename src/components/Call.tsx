@@ -7,6 +7,7 @@ import { AudioPlayer } from "@/lib/live/audio-player";
 import type { Environment, PublicTemplate } from "@/lib/templates/schema";
 import type { Turn } from "@/lib/agents/director";
 import { checkChildTurn, GUARD_CUES, type GuardFlag } from "@/lib/agents/guard";
+import { useHeroImage } from "@/lib/hero-image";
 import styles from "./Call.module.css";
 
 type ScheduledEvent = { id: string; atSec: number; cue: string; environment?: Partial<Environment> };
@@ -65,6 +66,8 @@ export default function Call() {
     return { a, b, answer: a * b };
   });
   const [gateInput, setGateInput] = useState("");
+  const hero = useHeroImage();
+  const [heroError, setHeroError] = useState("");
   const gateOk = Number(gateInput) === gate.answer;
 
   const selfRef = useRef<HTMLVideoElement>(null);
@@ -331,7 +334,7 @@ export default function Call() {
         <div className={styles.card}>
           <div className={styles.portraitWrap}>
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src="/avatar.svg" alt="" className={styles.portrait} />
+            <img src={hero.src} alt="" className={styles.portrait} />
             <span className={styles.onlineDot} aria-hidden />
           </div>
           <p className={styles.eyebrow}>CALLYOURHERO</p>
@@ -361,6 +364,36 @@ export default function Call() {
                 aria-invalid={gateInput !== "" && !gateOk}
               />
             </label>
+            <div className={styles.heroPick}>
+              <span className={styles.heroPickText}>
+                Образ на героя: {hero.isCustom ? "твоята снимка (пази се само на това устройство)" : "робот-паяк"}
+              </span>
+              <label className={styles.heroBtn}>
+                {hero.isCustom ? "Смени снимката" : "Избери снимка"}
+                <input
+                  type="file"
+                  accept="image/*"
+                  hidden
+                  onChange={async (e) => {
+                    const file = e.target.files?.[0];
+                    e.target.value = "";
+                    if (!file) return;
+                    setHeroError("");
+                    try {
+                      await hero.choose(file);
+                    } catch {
+                      setHeroError("Тази снимка не може да се отвори. Опитай с JPG или PNG.");
+                    }
+                  }}
+                />
+              </label>
+              {hero.isCustom && (
+                <button type="button" className={styles.heroLink} onClick={hero.reset}>
+                  Върни робота
+                </button>
+              )}
+              {heroError && <p className={styles.error}>{heroError}</p>}
+            </div>
           </section>
 
           <button className={styles.start} onClick={startCall} disabled={phase === "connecting" || !consent || !gateOk}>
@@ -394,7 +427,7 @@ export default function Call() {
       <div className={styles.stage} style={{ background: env?.background }}>
         <div className={styles.avatar} ref={glowRef} style={{ ["--glow" as string]: MOOD_COLOR[mood] }}>
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/avatar.svg" alt="NEURO-SPIDER" className={styles.avatarPhoto} />
+          <img src={hero.src} alt="NEURO-SPIDER" className={styles.avatarPhoto} />
         </div>
         <header className={styles.top}>
           <div className={styles.name}>{info?.template.persona.name}</div>
