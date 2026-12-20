@@ -14,9 +14,21 @@ import { LIVE_TOOLS } from "@/lib/live/tools";
  */
 export async function POST(req: Request) {
   // Children's calls start only after a parent or guardian has agreed (GDPR Art. 8).
-  const body = (await req.json().catch(() => null)) as { parentConsent?: unknown } | null;
+  const body = (await req.json().catch(() => null)) as { parentConsent?: unknown; demo?: unknown } | null;
   if (body?.parentConsent !== true) {
     return Response.json({ error: "Нужно е съгласие от родител." }, { status: 403 });
+  }
+  // Free test mode: same scene and schedule, but no Gemini token and no budget used.
+  if (body.demo === true) {
+    const t = { ...pickTemplate() };
+    t.maxMinutes = Math.min(t.maxMinutes, env.maxCallMinutes());
+    return Response.json({
+      callId: crypto.randomUUID(),
+      token: "",
+      model: "demo",
+      template: toPublic(t),
+      schedule: rollSchedule(t).map(({ id, atSec, cue, environment }) => ({ id, atSec, cue, environment })),
+    });
   }
   if (!allow(clientIp(req), env.callsPerHour())) {
     return Response.json({ error: "Твърде много разговори. Опитайте по-късно." }, { status: 429 });
