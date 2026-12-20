@@ -9,7 +9,7 @@ import type { Turn } from "@/lib/agents/director";
 import { checkChildTurn, GUARD_CUES, type GuardFlag } from "@/lib/agents/guard";
 import { useHeroImage } from "@/lib/hero-image";
 import { createDemoSession } from "@/lib/live/demo-talker";
-import { useHeroClips, CLIP_KINDS, CLIP_LABELS, type ClipKind } from "@/lib/hero-clips";
+import { useHeroClips, type ClipKind } from "@/lib/hero-clips";
 import HeroStage from "./HeroStage";
 import Backdrop from "./Backdrop";
 import { MemoryRecorder } from "@/lib/live/memory";
@@ -83,7 +83,6 @@ export default function Call() {
   const [oneShot, setOneShot] = useState<ClipKind | null>(null);
   const [speaking, setSpeaking] = useState(false);
   const speakingRef = useRef(false);
-  const [heroError, setHeroError] = useState("");
   const gateOk = Number(gateInput) === gate.answer;
 
   const selfRef = useRef<HTMLVideoElement>(null);
@@ -437,75 +436,9 @@ export default function Call() {
                 aria-invalid={gateInput !== "" && !gateOk}
               />
             </label>
-            <div className={styles.heroPick}>
-              <span className={styles.heroPickText}>
-                Образ на героя: {hero.isCustom ? "твоята снимка (пази се само на това устройство)" : "робот-паяк"}
-              </span>
-              <label className={styles.heroBtn}>
-                {hero.isCustom ? "Смени снимката" : "Избери снимка"}
-                <input
-                  type="file"
-                  accept="image/*"
-                  hidden
-                  onChange={async (e) => {
-                    const file = e.target.files?.[0];
-                    e.target.value = "";
-                    if (!file) return;
-                    setHeroError("");
-                    try {
-                      await hero.choose(file);
-                    } catch {
-                      setHeroError("Тази снимка не може да се отвори. Опитай с JPG или PNG.");
-                    }
-                  }}
-                />
-              </label>
-              {hero.isCustom && (
-                <button type="button" className={styles.heroLink} onClick={hero.reset}>
-                  Върни робота
-                </button>
-              )}
-              {heroError && <p className={styles.error}>{heroError}</p>}
-            </div>
-            <div className={styles.heroPick}>
-              <span className={styles.heroPickText}>
-                Видеа на героя (по желание, пазят се само на това устройство). Заредени:{" "}
-                {CLIP_KINDS.filter((k) => clips.urls[k]).map((k) => CLIP_LABELS[k]).join(", ") || "няма"}
-              </span>
-              {CLIP_KINDS.map((kind) => (
-                <label key={kind} className={styles.heroBtn}>
-                  {clips.urls[kind] ? "✓ " : ""}
-                  {CLIP_LABELS[kind]}
-                  <input
-                    type="file"
-                    accept="video/*"
-                    hidden
-                    onChange={async (e) => {
-                      const file = e.target.files?.[0];
-                      e.target.value = "";
-                      if (!file) return;
-                      setHeroError("");
-                      try {
-                        await clips.choose(kind, file);
-                      } catch (err) {
-                        setHeroError(
-                          (err as Error).message === "too-big"
-                            ? "Видеото е над 30 MB. Направи го по-кратко (5–8 сек)."
-                            : "Това видео не може да се отвори.",
-                        );
-                      }
-                    }}
-                  />
-                </label>
-              ))}
-              {clips.hasAny && (
-                <button type="button" className={styles.heroLink} onClick={() => void clips.reset()}>
-                  Изтрий видеата
-                </button>
-              )}
-            </div>
           </section>
 
+          <a href="/setup" className={styles.heroLink} style={{ display: "block", marginBottom: 12 }}>Настройки на героя</a>
           <button className={styles.start} onClick={startCall} disabled={phase === "connecting" || !consent || !gateOk}>
             {phase === "connecting" ? "Свързване…" : "Започни приключението"}
           </button>

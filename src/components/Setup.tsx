@@ -1,0 +1,82 @@
+"use client";
+
+import { useState } from "react";
+import Link from "next/link";
+import { useHeroImage } from "@/lib/hero-image";
+import { useHeroClips, assignClips, CLIP_KINDS, CLIP_LABELS } from "@/lib/hero-clips";
+import styles from "./Call.module.css";
+
+/** One-time setup for the adult: the hero's picture and videos, kept on this device only. */
+export default function Setup() {
+  const hero = useHeroImage();
+  const clips = useHeroClips();
+  const [msg, setMsg] = useState("");
+
+  async function onVideos(files: FileList | null) {
+    if (!files?.length) return;
+    setMsg("");
+    const picked = assignClips(Array.from(files));
+    const failed: string[] = [];
+    for (const { kind, file } of picked) {
+      try {
+        await clips.choose(kind, file);
+      } catch (err) {
+        failed.push(`${file.name}: ${(err as Error).message === "too-big" ? "над 30 MB" : "не може да се отвори"}`);
+      }
+    }
+    setMsg(failed.length ? `Не се заредиха: ${failed.join("; ")}` : `Заредени са ${picked.length} видеа.`);
+  }
+
+  return (
+    <main className={styles.lobby}>
+      <div className={styles.card}>
+        <h1 className={styles.title}>Настройки на героя</h1>
+        <p className={styles.muted}>Правят се веднъж. Всичко остава само на това устройство и не се качва никъде.</p>
+
+        <div className={styles.heroPick}>
+          <span className={styles.heroPickText}>Снимка на героя</span>
+          <label className={styles.heroBtn}>
+            {hero.isCustom ? "Смени снимката" : "Избери снимка"}
+            <input
+              type="file"
+              accept="image/*"
+              hidden
+              onChange={async (e) => {
+                const f = e.target.files?.[0];
+                e.target.value = "";
+                if (f) await hero.choose(f).catch(() => setMsg("Тази снимка не може да се отвори."));
+              }}
+            />
+          </label>
+          {hero.isCustom && (
+            <button type="button" className={styles.heroLink} onClick={hero.reset}>
+              Върни робота
+            </button>
+          )}
+        </div>
+
+        <div className={styles.heroPick}>
+          <span className={styles.heroPickText}>Видеа на героя</span>
+          <label className={styles.heroBtn}>
+            Избери видеата
+            <input type="file" accept="video/*" multiple hidden onChange={(e) => { void onVideos(e.target.files); e.target.value = ""; }} />
+          </label>
+          <span className={styles.heroPickText}>
+            Избери всички наведнъж. Разпределят се сами: по дума в името (idle, talk, wave, jump, think, celebrate) или по ред:{" "}
+            {CLIP_KINDS.map((k) => CLIP_LABELS[k]).join(", ")}.
+          </span>
+          <span className={styles.heroPickText}>
+            Заредени: {CLIP_KINDS.filter((k) => clips.urls[k]).map((k) => CLIP_LABELS[k]).join(", ") || "няма"}
+          </span>
+          {clips.hasAny && (
+            <button type="button" className={styles.heroLink} onClick={() => void clips.reset()}>
+              Изтрий видеата
+            </button>
+          )}
+        </div>
+        {msg && <p className={styles.muted} role="status">{msg}</p>}
+        <Link className={`${styles.start} ${styles.ghost}`} href="/">Готово, към героя</Link>
+      </div>
+    </main>
+  );
+}

@@ -49,6 +49,36 @@ async function run<T>(mode: IDBTransactionMode, fn: (s: IDBObjectStore) => IDBRe
   });
 }
 
+const HINTS: Record<ClipKind, RegExp> = {
+  idle: /idle|wait|stand|чака/i,
+  talk: /talk|speak|говор/i,
+  wave: /wave|hello|greet|мах/i,
+  jump: /jump|alert|скач/i,
+  think: /think|мисл/i,
+  celebrate: /celebr|cheer|win|празн/i,
+};
+
+/** Puts each file in a slot: by a word in its name, else the next free slot in order. */
+export function assignClips(files: File[]): { kind: ClipKind; file: File }[] {
+  const out: { kind: ClipKind; file: File }[] = [];
+  const used = new Set<ClipKind>();
+  const rest: File[] = [];
+  for (const file of files) {
+    const hit = CLIP_KINDS.find((k) => !used.has(k) && HINTS[k].test(file.name));
+    if (hit) {
+      used.add(hit);
+      out.push({ kind: hit, file });
+    } else rest.push(file);
+  }
+  for (const file of rest) {
+    const free = CLIP_KINDS.find((k) => !used.has(k));
+    if (!free) break;
+    used.add(free);
+    out.push({ kind: free, file });
+  }
+  return out;
+}
+
 export function useHeroClips() {
   const [urls, setUrls] = useState<Partial<Record<ClipKind, string>>>({});
   const made = useRef<string[]>([]);
