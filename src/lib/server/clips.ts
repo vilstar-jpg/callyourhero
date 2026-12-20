@@ -1,3 +1,5 @@
+import { readFile, readdir } from "node:fs/promises";
+import { join } from "node:path";
 import { del, get, list, put } from "@vercel/blob";
 
 /**
@@ -17,6 +19,29 @@ export const isKind = (v: string): v is Kind => (KINDS as readonly string[]).inc
 /** Vercel Functions accept request bodies up to 4.5 MB. */
 export const MAX_UPLOAD_BYTES = 4_400_000;
 
+/**
+ * Default family pack shipped inside the (private) repo under private-clips/. It is only served
+ * through the gated clip routes, and anything uploaded to Blob overrides it. Never move these
+ * files into public/ and never make the repo public while they are in it.
+ */
+const PACK_DIR = join(process.cwd(), "private-clips");
+const PACK_VERSION = 1;
+async function packKinds(): Promise<Kind[]> {
+  try {
+    const names = await readdir(PACK_DIR);
+    return names.map((n) => n.replace(/\.mp4$/, "")).filter(isKind);
+  } catch {
+    return [];
+  }
+}
+async function readPack(k: Kind): Promise<Uint8Array | null> {
+  try {
+    return new Uint8Array(await readFile(join(PACK_DIR, `${k}.mp4`)));
+  } catch {
+    return null;
+  }
+}
+
 const blobOn = () => Boolean(process.env.BLOB_READ_WRITE_TOKEN || process.env.BLOB_STORE_ID);
 const path = (k: Kind) => `clips/${k}.mp4`;
 
@@ -27,6 +52,7 @@ const mem = (): Mem => (g.__cyhClips ??= new Map());
 /** Which clips exist, with a version number that changes when one is replaced. */
 export async function listClips(): Promise<Partial<Record<Kind, number>>> {
   const out: Partial<Record<Kind, number>> = {};
+  for (const k of await packKinds()) out[k] = PACK_VERSION;
   if (!blobOn()) {
     for (const [k, v] of mem()) out[k] = v.at;
     return out;
@@ -42,11 +68,15 @@ export async function listClips(): Promise<Partial<Record<Kind, number>>> {
 export async function readClip(k: Kind): Promise<{ data: Uint8Array; type: string } | null> {
   if (!blobOn()) {
     const v = mem().get(k);
-    return v ? { data: v.data, type: v.type } : null;
+    if (v) return { data: v.data, type: v.type };
+  } else {
+    const r = await get(path(k), { access: "private" });
+    if (r && r.statusCode === 200) {
+      return { data: new Uint8Array(await new Response(r.stream).arrayBuffer()), type: "video/mp4" };
+    }
   }
-  const r = await get(path(k), { access: "private" });
-  if (!r || r.statusCode !== 200) return null;
-  return { data: new Uint8Array(await new Response(r.stream).arrayBuffer()), type: "video/mp4" };
+  const packed = await readPack(k);
+  return packed ? { data: packed, type: "video/mp4" } : null;
 }
 
 export async function saveClip(k: Kind, data: Uint8Array): Promise<void> {
