@@ -57,6 +57,7 @@ export default function Call() {
   const [micOn, setMicOn] = useState(true);
   const [camOn, setCamOn] = useState(true);
   const [endReason, setEndReason] = useState("");
+  const [closeInfo, setCloseInfo] = useState("");
   // Parent gate
   const [consent, setConsent] = useState(false);
   const [allowCamera, setAllowCamera] = useState(false);
@@ -84,6 +85,7 @@ export default function Call() {
     startedAt: 0,
     ended: false,
     endRequested: false,
+    lastError: "",
   });
 
   /** Sends a stage cue the talker reacts to but never reads aloud. */
@@ -213,8 +215,17 @@ export default function Call() {
         config: { responseModalities: [Modality.AUDIO] },
         callbacks: {
           onmessage: onMessage,
-          onerror: (e) => console.warn("[live] error", e),
-          onclose: () => endCall("disconnected"),
+          onerror: (e) => {
+            console.warn("[live] error", e);
+            r.current.lastError = e instanceof ErrorEvent ? e.message : "";
+          },
+          onclose: (e) => {
+            // Keep the server's reason: it says whether the key, model or request was refused.
+            const info = [e?.code, e?.reason || r.current.lastError].filter(Boolean).join(" ");
+            console.warn("[live] closed", info);
+            setCloseInfo(info);
+            endCall("disconnected");
+          },
         },
       });
     } catch (e) {
@@ -413,6 +424,11 @@ export default function Call() {
           <h1 className={styles.title}>Разговорът приключи</h1>
           <p className={styles.muted}>Браво! Беше страхотно приключение. Ела пак скоро!</p>
           {endReason === "connect-failed" && <p className={styles.error}>Връзката с асистента не успя.</p>}
+          {endReason === "disconnected" && elapsed < 20 && (
+            <p className={styles.error} role="alert">
+              Връзката се прекъсна веднага след началото{closeInfo ? ` (код: ${closeInfo})` : ""}. Покажи това на родителя.
+            </p>
+          )}
           <button className={`${styles.start} ${styles.ghost}`} onClick={() => location.reload()}>
             Ново приключение
           </button>
