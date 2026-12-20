@@ -23,6 +23,23 @@ export default function Setup() {
     savePrefs(next);
   };
 
+  /** One pick for the whole pack: scene-* are scenes, roof/neon/bridge/bg are city backgrounds, the rest are hero clips. */
+  async function onPack(files: FileList | null) {
+    if (!files?.length) return;
+    const all = Array.from(files);
+    const scene = all.filter((f) => /scene/i.test(f.name));
+    const bg = all.filter((f) => !/scene/i.test(f.name) && /roof|neon|bridge|^bg|покрив|неон|мост/i.test(f.name));
+    const hero = all.filter((f) => !scene.includes(f) && !bg.includes(f));
+    const dt = (list: File[]) => {
+      const t = new DataTransfer();
+      list.forEach((f) => t.items.add(f));
+      return t.files;
+    };
+    if (scene.length) await onVideos(dt(scene), "scene");
+    if (bg.length) await onVideos(dt(bg), "bg");
+    if (hero.length) await onVideos(dt(hero), "hero");
+  }
+
   async function onVideos(files: FileList | null, mode: "hero" | "scene" | "bg" = "hero") {
     if (!files?.length) return;
     setMsg("");
@@ -84,6 +101,15 @@ export default function Setup() {
               Махни снимката
             </button>
           )}
+        </div>
+
+        <div className={styles.heroPick}>
+          <span className={styles.heroPickText}>Всичко наведнъж</span>
+          <label className={styles.heroBtn}>
+            Избери целия пакет
+            <input type="file" accept="video/*" multiple hidden data-testid="pack" onChange={(e) => { void onPack(e.target.files); e.target.value = ""; }} />
+          </label>
+          <span className={styles.heroPickText}>Сцени (scene-…), фонове (bg-…) и клипове на героя се подреждат сами по името.</span>
         </div>
 
         <div className={styles.heroPick}>
