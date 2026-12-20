@@ -1,0 +1,89 @@
+"use client";
+
+import { useCallback, useEffect, useRef, useState } from "react";
+
+/**
+ * Short video clips of the hero, picked by a parent. They are stored in this
+ * browser's IndexedDB only: never uploaded, never sent to Gemini, never in the repo.
+ * "idle" loops while the hero listens, "talk" loops while the hero speaks.
+ */
+export type ClipKind = "idle" | "talk";
+export const MAX_CLIP_BYTES = 30 * 1024 * 1024;
+
+const DB = "cyh_hero_clips_v1";
+const STORE = "clips";
+
+function open(): Promise<IDBDatabase> {
+  return new Promise((resolve, reject) => {
+    const req = indexedDB.open(DB, 1);
+    req.onupgradeneeded = () => req.result.createObjectStore(STORE);
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+}
+
+async function run<T>(mode: IDBTransactionMode, fn: (s: IDBObjectStore) => IDBRequest<T>): Promise<T> {
+  const db = await open();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(STORE, mode);
+    const req = fn(tx.objectStore(STORE));
+    tx.oncomplete = () => {
+      db.close();
+      resolve(req.result);
+    };
+    tx.onerror = () => {
+      db.close();
+      reject(tx.error);
+    };
+  });
+}
+
+export function useHeroClips() {
+  const [urls, setUrls] = useState<Partial<Record<ClipKind, string>>>({});
+  const made = useRef<string[]>([]);
+
+  const load = useCallback(async () => {
+    try {
+      const next: Partial<Record<ClipKind, string>> = {};
+      for (const kind of ["idle", "talk"] as ClipKind[]) {
+        const blob = await run<Blob | undefined>("readonly", (s) => s.get(kind));
+        if (blob) {
+          const u = URL.createObjectURL(blob);
+          made.current.push(u);
+          next[kind] = u;
+        }
+      }
+      setUrls(next);
+    } catch {
+      /* storage blocked: the still picture is used */
+    }
+  }, []);
+
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- read once from device storage after mount
+    void load();
+    const created = made.current;
+    return () => created.forEach((u) => URL.revokeObjectURL(u));
+  }, [load]);
+
+  const choose = useCallback(
+    async (kind: ClipKind, file: File) => {
+      if (!file.type.startsWith("video/")) throw new Error("not-video");
+      if (file.size > MAX_CLIP_BYTES) throw new Error("too-big");
+      await run("readwrite", (s) => s.put(file, kind));
+      await load();
+    },
+    [load],
+  );
+
+  const reset = useCallback(async () => {
+    try {
+      await run("readwrite", (s) => s.clear());
+    } catch {
+      /* ignore */
+    }
+    setUrls({});
+  }, []);
+
+  return { urls, hasAny: Boolean(urls.idle || urls.talk), choose, reset };
+}
