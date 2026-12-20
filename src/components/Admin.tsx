@@ -60,7 +60,6 @@ export default function Admin() {
   }, [data]);
 
   async function removeClip(k: AnyKind) {
-    if (!confirm(`Да изтрия клип „${k}“?`)) return;
     await fetch(`/api/clips/${k}`, { method: "DELETE" });
     await load();
   }

@@ -11,7 +11,7 @@ import { useHeroImage } from "@/lib/hero-image";
 import { createDemoSession } from "@/lib/live/demo-talker";
 import { useHeroClips, SCENE_KINDS, type AnyKind, type ClipKind } from "@/lib/hero-clips";
 import HeroStage from "./HeroStage";
-import { loadPrefs, savePrefs } from "@/lib/prefs";
+import { loadPrefs } from "@/lib/prefs";
 import { MemoryRecorder } from "@/lib/live/memory";
 import styles from "./Call.module.css";
 
@@ -64,12 +64,13 @@ export default function Call() {
   const [endReason, setEndReason] = useState("");
   const [closeInfo, setCloseInfo] = useState("");
   // Parent gate
-  const [consent, setConsent] = useState(false);
+  // Family demo: no consent screen; the family code/QR is the gate.
+  const consent = true;
   const [allowCamera, setAllowCamera] = useState(false);
   const hero = useHeroImage();
   const clips = useHeroClips();
   const [demo, setDemo] = useState(true);
-  const [parentReady, setParentReady] = useState(false);
+  const parentReady = true;
   const [wantMemory, setWantMemory] = useState(false);
   const [memory, setMemory] = useState<{ audioUrl: string; ext: string; textUrl: string } | null>(null);
   const wakeRef = useRef<WakeLockSentinel | null>(null);
@@ -79,11 +80,9 @@ export default function Call() {
   useEffect(() => {
     const p = loadPrefs();
     /* eslint-disable react-hooks/set-state-in-effect -- one-time read of device storage after mount */
-    setConsent(p.consent);
     setDemo(p.demo);
     setAllowCamera(p.camera);
     setWantMemory(p.memory);
-    setParentReady(p.consent);
     /* eslint-enable react-hooks/set-state-in-effect */
   }, []);
 
@@ -439,50 +438,13 @@ export default function Call() {
             parentReady && <p className={styles.muted}>Готов е за ново приключение!</p>
           )}
 
-          {parentReady ? (
+          {parentReady && (
             <>
               <button className={`${styles.start} ${styles.big}`} onClick={startCall} disabled={phase === "connecting"}>
                 <span aria-hidden>📞 </span>
                 {phase === "connecting" ? "Свързване…" : "Обади се на героя"}
               </button>
               <a href="/setup" className={styles.heroLink} style={{ display: "block", marginTop: 14 }}>Настройки (за родителя)</a>
-            </>
-          ) : (
-            <>
-          <section className={styles.parent} aria-labelledby="parent-title">
-            <h2 id="parent-title" className={styles.parentTitle}>За родителя</h2>
-            <p className={styles.parentText}>
-              NEURO-SPIDER е AI робот, а не човек. Разговорът се обработва от Google Gemini и не се записва.
-              Препоръчваме да сте наблизо по време на играта. <a href="/privacy" className={styles.heroLink}>Поверителност</a>
-            </p>
-            <label className={styles.check}>
-              <input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} />
-              <span>Аз съм родител или настойник и разрешавам на детето си да говори с AI робота.</span>
-            </label>
-            <label className={styles.check}>
-              <input type="checkbox" checked={demo} onChange={(e) => setDemo(e.target.checked)} />
-              <span>Тестов режим без Gemini (безплатно, без микрофон; героят казва готови реплики).</span>
-            </label>
-            <label className={styles.check}>
-              <input type="checkbox" checked={wantMemory} onChange={(e) => setWantMemory(e.target.checked)} />
-              <span>Запиши спомен от разговора (аудио и текст). Остава само на този телефон, докато го запазиш; не се качва никъде.</span>
-            </label>
-            <label className={styles.check}>
-              <input type="checkbox" checked={allowCamera} onChange={(e) => setAllowCamera(e.target.checked)} />
-              <span>Разрешавам и камерата (по желание; без нея играта работи само с глас).</span>
-            </label>
-          </section>
-              <button
-                className={styles.start}
-                disabled={!consent}
-                onClick={() => {
-                  savePrefs({ ...loadPrefs(), consent, demo, camera: allowCamera, memory: wantMemory });
-                  setParentReady(true);
-                }}
-              >
-                Запази и продължи
-              </button>
-              <p className={styles.hint}>Това се прави само веднъж на това устройство.</p>
             </>
           )}
           {error && <p className={styles.error}>{error}</p>}
