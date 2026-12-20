@@ -4,6 +4,7 @@ import { allow, clientIp } from "@/lib/server/rate-limit";
 import { pickTemplate, rollSchedule } from "@/lib/templates";
 import { toPublic } from "@/lib/templates/schema";
 import { buildSystemInstruction } from "@/lib/prompt";
+import { logStart } from "@/lib/server/calllog";
 import { sanitizeChild } from "@/lib/child";
 import { LIVE_TOOLS } from "@/lib/live/tools";
 
@@ -23,8 +24,10 @@ export async function POST(req: Request) {
   if (body.demo === true) {
     const t = { ...pickTemplate() };
     t.maxMinutes = Math.min(t.maxMinutes, env.maxCallMinutes());
+    const callId = crypto.randomUUID();
+    await logStart({ id: callId, mode: "demo", templateId: t.id, templateName: t.environment.name, maxMinutes: t.maxMinutes });
     return Response.json({
-      callId: crypto.randomUUID(),
+      callId,
       token: "",
       model: "demo",
       template: toPublic(t),
@@ -69,8 +72,10 @@ export async function POST(req: Request) {
       },
     });
 
+    const callId = crypto.randomUUID();
+    await logStart({ id: callId, mode: "live", templateId: template.id, templateName: template.environment.name, maxMinutes: template.maxMinutes });
     return Response.json({
-      callId: crypto.randomUUID(),
+      callId,
       token: token.name,
       model,
       template: toPublic(template),

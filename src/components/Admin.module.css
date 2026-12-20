@@ -1,0 +1,27 @@
+.wrap { max-width: 1040px; margin: 0 auto; padding: max(20px, env(safe-area-inset-top)) 16px 60px; }
+.head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.h1 { font-family: var(--display); font-size: 26px; margin: 8px 0 16px; }
+.h2 { font-family: var(--display); font-size: 18px; margin: 28px 0 12px; }
+.muted { color: var(--muted); line-height: 1.5; font-size: 14px; }
+.err { color: #ff8a8d; }
+.login { display: grid; gap: 12px; max-width: 340px; }
+.field { min-height: 48px; padding: 0 14px; border-radius: 12px; border: 1px solid rgba(244, 239, 230, 0.2); background: rgba(255, 255, 255, 0.05); color: inherit; font: 16px var(--body); }
+.btn { min-height: 44px; padding: 0 18px; border: 0; border-radius: 12px; cursor: pointer; font: 600 15px var(--body); color: #fff; background: linear-gradient(135deg, var(--brand), var(--brand-2)); }
+.btn:disabled { opacity: 0.5; }
+.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin-bottom: 14px; }
+.card { padding: 14px; border-radius: 14px; background: rgba(255, 255, 255, 0.05); border: 1px solid rgba(255, 255, 255, 0.08); display: grid; gap: 4px; }
+.card b { font: 700 24px var(--display); }
+.card span { color: var(--muted); font-size: 13px; line-height: 1.35; }
+.tableWrap { overflow-x: auto; border-radius: 14px; border: 1px solid rgba(255, 255, 255, 0.08); }
+.table { width: 100%; border-collapse: collapse; font-size: 14px; }
+.table th, .table td { text-align: left; padding: 10px 12px; border-bottom: 1px solid rgba(255, 255, 255, 0.06); white-space: nowrap; }
+.table th { color: var(--muted); font-weight: 600; }
+.live, .demo { padding: 2px 8px; border-radius: 999px; font-size: 12px; }
+.live { background: rgba(255, 150, 80, 0.18); color: #ffb27a; }
+.demo { background: rgba(61, 220, 151, 0.16); color: #6ff0be; }
+.clips { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; }
+.clip { display: grid; gap: 6px; }
+.clip video, .empty { width: 100%; aspect-ratio: 9 / 16; border-radius: 12px; background: #000; object-fit: cover; }
+.empty { display: grid; place-items: center; color: var(--muted); font-size: 13px; border: 1px dashed rgba(255, 255, 255, 0.15); background: transparent; }
+.clipRow { display: flex; justify-content: space-between; font-size: 13px; }
+.link { background: none; border: 0; color: #ff8a8d; cursor: pointer; font: inherit; text-decoration: underline; }
