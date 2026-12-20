@@ -463,7 +463,7 @@ export default function Call() {
             <h2 id="parent-title" className={styles.parentTitle}>За родителя</h2>
             <p className={styles.parentText}>
               NEURO-SPIDER е AI робот, а не човек. Разговорът се обработва от Google Gemini и не се записва.
-              Препоръчваме да сте наблизо по време на играта.
+              Препоръчваме да сте наблизо по време на играта. <a href="/privacy" className={styles.heroLink}>Поверителност</a>
             </p>
             <label className={styles.check}>
               <input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} />
