@@ -5,7 +5,12 @@ import { del, get, list, put } from "@vercel/blob";
  * private Vercel Blob store (never in the repo, never public). Without a Blob
  * token (local development) a small in-memory map stands in.
  */
-export const KINDS = ["idle", "talk", "wave", "jump", "think", "celebrate"] as const;
+export const HERO_KINDS = ["idle", "talk", "wave", "jump", "think", "celebrate"] as const;
+/** Full-scene clips: the hero already inside the city, one video per moment. */
+export const SCENE_KINDS = ["scene-idle", "scene-talk", "scene-wave", "scene-think", "scene-celebrate", "scene-alert", "scene-goodbye"] as const;
+/** City background videos, one per scenario template. */
+export const BG_KINDS = ["bg-city-rooftops", "bg-city-neon-night", "bg-city-bridge-builders"] as const;
+export const KINDS = [...HERO_KINDS, ...SCENE_KINDS, ...BG_KINDS] as const;
 export type Kind = (typeof KINDS)[number];
 export const isKind = (v: string): v is Kind => (KINDS as readonly string[]).includes(v);
 

@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useHeroImage } from "@/lib/hero-image";
-import { useHeroClips, assignClips, CLIP_KINDS, CLIP_LABELS } from "@/lib/hero-clips";
+import { useHeroClips, assignClips, CLIP_KINDS, CLIP_LABELS, SCENE_KINDS, SCENE_LABELS, BG_KINDS, BG_LABELS } from "@/lib/hero-clips";
 import { loadPrefs, savePrefs, clearPrefs, DEFAULT_PREFS, type Prefs } from "@/lib/prefs";
 import styles from "./Call.module.css";
 
@@ -23,10 +23,11 @@ export default function Setup() {
     savePrefs(next);
   };
 
-  async function onVideos(files: FileList | null) {
+  async function onVideos(files: FileList | null, mode: "hero" | "scene" | "bg" = "hero") {
     if (!files?.length) return;
     setMsg("");
-    const picked = assignClips(Array.from(files));
+    const list = Array.from(files);
+    const picked = mode === "scene" ? assignClips(list, SCENE_KINDS) : mode === "bg" ? assignClips(list, BG_KINDS) : assignClips(list);
     const failed: string[] = [];
     let local = 0;
     for (const { kind, file } of picked) {
@@ -103,6 +104,32 @@ export default function Setup() {
               Изтрий видеата
             </button>
           )}
+        </div>
+        <div className={styles.heroPick}>
+          <span className={styles.heroPickText}>Цели сцени (героят вече е в града, едно видео за всеки момент)</span>
+          <label className={styles.heroBtn}>
+            Избери сцените
+            <input type="file" accept="video/*" multiple hidden onChange={(e) => { void onVideos(e.target.files, "scene"); e.target.value = ""; }} />
+          </label>
+          <span className={styles.heroPickText}>
+            По дума в името (idle, talk, wave, think, celebrate, alert, goodbye) или по ред: {SCENE_KINDS.map((k) => SCENE_LABELS[k]).join(", ")}. Когато има сцени, те заместват героя и фона.
+          </span>
+          <span className={styles.heroPickText}>
+            Заредени: {SCENE_KINDS.filter((k) => clips.urls[k]).map((k) => SCENE_LABELS[k]).join(", ") || "няма"}
+          </span>
+        </div>
+        <div className={styles.heroPick}>
+          <span className={styles.heroPickText}>Фонове на града (видео зад героя)</span>
+          <label className={styles.heroBtn}>
+            Избери фоновете
+            <input type="file" accept="video/*" multiple hidden onChange={(e) => { void onVideos(e.target.files, "bg"); e.target.value = ""; }} />
+          </label>
+          <span className={styles.heroPickText}>
+            По дума в името (roof, neon, bridge) или по ред: {BG_KINDS.map((k) => BG_LABELS[k]).join(", ")}.
+          </span>
+          <span className={styles.heroPickText}>
+            Заредени: {BG_KINDS.filter((k) => clips.urls[k]).map((k) => BG_LABELS[k]).join(", ") || "няма"}
+          </span>
         </div>
         {msg && <p className={styles.muted} role="status">{msg}</p>}
         <Link className={`${styles.start} ${styles.ghost}`} href="/">Готово, към героя</Link>
