@@ -11,7 +11,6 @@ import { useHeroImage } from "@/lib/hero-image";
 import { createDemoSession } from "@/lib/live/demo-talker";
 import { useHeroClips, type ClipKind } from "@/lib/hero-clips";
 import HeroStage from "./HeroStage";
-import Backdrop from "./Backdrop";
 import { loadPrefs, savePrefs } from "@/lib/prefs";
 import { MemoryRecorder } from "@/lib/live/memory";
 import styles from "./Call.module.css";
@@ -412,15 +411,21 @@ export default function Call() {
         <div className={styles.card}>
           <div className={styles.portraitWrap}>
             {clips.urls.idle ? (
-              <video src={clips.urls.idle} poster={hero.src} className={styles.portrait} autoPlay loop muted playsInline />
-            ) : (
+              <video src={clips.urls.idle} poster={hero.src || undefined} className={styles.portrait} autoPlay loop muted playsInline />
+            ) : hero.src ? (
               // eslint-disable-next-line @next/next/no-img-element
               <img src={hero.src} alt="" width={168} height={168} fetchPriority="high" decoding="async" className={styles.portrait} />
+            ) : (
+              <div className={`${styles.portrait} ${styles.portraitEmpty}`} aria-hidden />
             )}
             <span className={styles.onlineDot} aria-hidden />
           </div>
           <h1 className={styles.title}>NEURO-SPIDER</h1>
-          {parentReady && <p className={styles.muted}>Готов е за ново приключение!</p>}
+          {parentReady && clips.ready && !clips.hasAny && !hero.src ? (
+            <p className={styles.muted}>Героят още няма видеа. Родител: отвори „Настройки“ и избери клиповете (само веднъж).</p>
+          ) : (
+            parentReady && <p className={styles.muted}>Готов е за ново приключение!</p>
+          )}
 
           {parentReady ? (
             <>
@@ -520,14 +525,14 @@ export default function Call() {
   return (
     <main className={styles.call}>
       <div className={styles.stage} style={{ background: env?.background }}>
-        <Backdrop id={info?.template.id ?? ""} />
+        <div className={styles.backdropDark} aria-hidden />
         <div className={styles.avatar} ref={glowRef} style={{ ["--glow" as string]: MOOD_COLOR[mood] }}>
           {clips.hasAny ? (
-            <HeroStage urls={clips.urls} active={activeClip} poster={hero.src} onOneShotEnd={() => setOneShot(null)} />
-          ) : (
+            <HeroStage urls={clips.urls} active={activeClip} poster={hero.src || undefined} onOneShotEnd={() => setOneShot(null)} />
+          ) : hero.src ? (
             // eslint-disable-next-line @next/next/no-img-element
             <img src={hero.src} alt="NEURO-SPIDER" className={styles.avatarPhoto} />
-          )}
+          ) : null}
         </div>
         <header className={styles.top}>
           <div className={styles.name}>{info?.template.persona.name}</div>

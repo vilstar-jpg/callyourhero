@@ -7,7 +7,8 @@ import { useCallback, useEffect, useState } from "react";
  * browser and kept in this device's localStorage only: it is never uploaded,
  * never sent to Gemini and never part of the repository or the public site.
  */
-export const DEFAULT_HERO = "/avatar.svg";
+/** No built-in picture: the family version shows only the real hero clips (or the parent's own photo). */
+export const DEFAULT_HERO = "";
 const KEY = "cyh_hero_image_v1";
 const W = 600;
 const H = 800;
@@ -61,5 +62,5 @@ export function useHeroImage() {
     setSrc(DEFAULT_HERO);
   }, []);
 
-  return { src, isCustom: src !== DEFAULT_HERO, choose, reset };
+  return { src, isCustom: src !== "", choose, reset };
 }

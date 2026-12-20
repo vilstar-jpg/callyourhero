@@ -28,21 +28,22 @@ export default function Setup() {
     setMsg("");
     const picked = assignClips(Array.from(files));
     const failed: string[] = [];
+    let local = 0;
     for (const { kind, file } of picked) {
       try {
-        await clips.choose(kind, file);
+        if ((await clips.choose(kind, file)) === "device") local++;
       } catch (err) {
         failed.push(`${file.name}: ${(err as Error).message === "too-big" ? "над 30 MB" : "не може да се отвори"}`);
       }
     }
-    setMsg(failed.length ? `Не се заредиха: ${failed.join("; ")}` : `Заредени са ${picked.length} видеа.`);
+    setMsg(failed.length ? `Не се заредиха: ${failed.join("; ")}` : `Заредени са ${picked.length} видеа.${local ? ` ${local} са твърде големи за сървъра и остават само на това устройство (над 4 MB).` : " Вече се виждат на всички устройства с семейния QR."}`);
   }
 
   return (
     <main className={styles.lobby}>
       <div className={styles.card}>
         <h1 className={styles.title}>Настройки на героя</h1>
-        <p className={styles.muted}>Правят се веднъж. Всичко остава само на това устройство и не се качва никъде.</p>
+        <p className={styles.muted}>Правят се веднъж. Видеата се пазят в частно хранилище и се виждат само през семейния QR.</p>
 
         <div className={styles.heroPick}>
           <label className={styles.check}>
@@ -79,7 +80,7 @@ export default function Setup() {
           </label>
           {hero.isCustom && (
             <button type="button" className={styles.heroLink} onClick={hero.reset}>
-              Върни робота
+              Махни снимката
             </button>
           )}
         </div>
