@@ -1,4 +1,5 @@
 import type { Template } from "./templates/schema";
+import { childLine, type Child } from "./child";
 
 /**
  * Rules every scenario follows, whatever its template says.
@@ -21,7 +22,7 @@ export const BASE_RULES = [
 ];
 
 /** Builds the system instruction for the live talker. It stays server-side: it is locked into the ephemeral token. */
-export function buildSystemInstruction(t: Template): string {
+export function buildSystemInstruction(t: Template, child?: Child): string {
   const rules = [...BASE_RULES, ...t.rules].map((r) => `- ${r}`).join("\n");
   return [
     `Ти си ${t.persona.name}, ${t.persona.role}.`,
@@ -30,6 +31,7 @@ export function buildSystemInstruction(t: Template): string {
     `СРЕДА: ${t.environment.name}. ${t.environment.description}`,
     `Ако детето е включило камерата, може да я виждаш. Коментирай само неща, свързани с играта (например рисунка или играчка, която ти показва). Никога не коментирай външния вид, дома или обстановката на детето.`,
     ``,
+    ...(child && childLine(child) ? [childLine(child) as string, ``] : []),
     `ЦЕЛ НА РАЗГОВОРА: ${t.goal}`,
     `НАЧАЛО: ${t.greeting}`,
     `МАКСИМАЛНА ПРОДЪЛЖИТЕЛНОСТ: ${t.maxMinutes} минути. Към края похвали детето и приключи играта.`,

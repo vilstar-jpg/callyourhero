@@ -4,6 +4,7 @@ import { allow, clientIp } from "@/lib/server/rate-limit";
 import { pickTemplate, rollSchedule } from "@/lib/templates";
 import { toPublic } from "@/lib/templates/schema";
 import { buildSystemInstruction } from "@/lib/prompt";
+import { sanitizeChild } from "@/lib/child";
 import { LIVE_TOOLS } from "@/lib/live/tools";
 
 /**
@@ -14,7 +15,7 @@ import { LIVE_TOOLS } from "@/lib/live/tools";
  */
 export async function POST(req: Request) {
   // Children's calls start only after a parent or guardian has agreed (GDPR Art. 8).
-  const body = (await req.json().catch(() => null)) as { parentConsent?: unknown; demo?: unknown } | null;
+  const body = (await req.json().catch(() => null)) as { parentConsent?: unknown; demo?: unknown; child?: unknown } | null;
   if (body?.parentConsent !== true) {
     return Response.json({ error: "Нужно е съгласие от родител." }, { status: 403 });
   }
@@ -57,7 +58,7 @@ export async function POST(req: Request) {
           model,
           config: {
             responseModalities: [Modality.AUDIO],
-            systemInstruction: buildSystemInstruction(template),
+            systemInstruction: buildSystemInstruction(template, sanitizeChild(body.child)),
             speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: template.persona.voice } } },
             tools: [{ functionDeclarations: LIVE_TOOLS }],
             inputAudioTranscription: {},

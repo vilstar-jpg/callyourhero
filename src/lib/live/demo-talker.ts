@@ -18,7 +18,7 @@ const LINES = [
   "Браво! Ти си страхотен помощник.",
 ];
 
-export function createDemoSession(hooks: DemoHooks) {
+export function createDemoSession(hooks: DemoHooks, childName = "") {
   let closed = false;
   let i = 0;
 
@@ -41,7 +41,10 @@ export function createDemoSession(hooks: DemoHooks) {
 
   return {
     sendClientContent(arg: { turns?: unknown; turnComplete?: boolean }) {
-      if (arg.turnComplete) say(LINES[i++ % LINES.length]);
+      if (arg.turnComplete) {
+        const line = LINES[i++ % LINES.length];
+        say(i === 1 && childName ? line.replace("Здравей!", `Здравей, ${childName}!`) : line);
+      }
     },
     sendRealtimeInput() {},
     sendToolResponse() {},

@@ -81,6 +81,7 @@ export default function Call() {
   const [parentReady, setParentReady] = useState(false);
   const [wantMemory, setWantMemory] = useState(false);
   const [memory, setMemory] = useState<{ audioUrl: string; ext: string; textUrl: string } | null>(null);
+  const wakeRef = useRef<WakeLockSentinel | null>(null);
   const [oneShot, setOneShot] = useState<ClipKind | null>(null);
   const [speaking, setSpeaking] = useState(false);
   const speakingRef = useRef(false);
@@ -158,6 +159,7 @@ export default function Call() {
     s.timers.forEach(clearTimeout);
     s.intervals.forEach(clearInterval);
     cancelAnimationFrame(s.raf);
+    void wakeRef.current?.release().catch(() => {});
     try { s.session?.close(); } catch {}
     s.recorder?.stop();
     s.stream?.getTracks().forEach((t) => t.stop());
@@ -235,7 +237,7 @@ export default function Call() {
       const res = await fetch("/api/session", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ parentConsent: consent, demo }),
+        body: JSON.stringify({ parentConsent: consent, demo, child: demo ? undefined : loadPrefs().child }),
       });
       data = await res.json();
       if (!res.ok) throw new Error((data as unknown as { error?: string }).error || `HTTP ${res.status}`);
@@ -258,7 +260,7 @@ export default function Call() {
           },
           onLine: (text) => pushTranscript("model", text),
           onEnd: () => endCall("assistant"),
-        }) as unknown as Session;
+        }, loadPrefs().child.name) as unknown as Session;
       } else {
         // Loaded only when a live call starts, so the start screen stays light.
         const { GoogleGenAI, Modality } = await import("@google/genai");
@@ -290,6 +292,10 @@ export default function Call() {
     }
 
     setPhase("call");
+    // Keep the phone screen awake during the call (ignored where unsupported).
+    try {
+      void navigator.wakeLock?.request("screen").then((l) => { wakeRef.current = l; }).catch(() => {});
+    } catch {}
     s.startedAt = Date.now();
 
     // Microphone -> Gemini
@@ -479,7 +485,7 @@ export default function Call() {
                 className={styles.start}
                 disabled={!consent || !gateOk}
                 onClick={() => {
-                  savePrefs({ consent, demo, camera: allowCamera, memory: wantMemory });
+                  savePrefs({ ...loadPrefs(), consent, demo, camera: allowCamera, memory: wantMemory });
                   setParentReady(true);
                 }}
               >
