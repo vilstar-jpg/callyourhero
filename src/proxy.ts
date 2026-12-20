@@ -1,7 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { ACCESS_COOKIE, gateEnabled, hasAccess } from "@/lib/access/gate";
 
-const OPEN_PATHS = ["/unlock", "/api/unlock"];
+const OPEN_PATHS = ["/unlock", "/api/unlock", "/go"];
 
 export async function proxy(req: NextRequest) {
   if (!gateEnabled()) return NextResponse.next();

@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { GoogleGenAI, Modality, type LiveServerMessage, type Session } from "@google/genai";
+import type { LiveServerMessage, Session } from "@google/genai";
 import { AudioRecorder } from "@/lib/live/audio-recorder";
 import { AudioPlayer } from "@/lib/live/audio-player";
 import type { Environment, PublicTemplate } from "@/lib/templates/schema";
@@ -12,6 +12,7 @@ import { createDemoSession } from "@/lib/live/demo-talker";
 import { useHeroClips, type ClipKind } from "@/lib/hero-clips";
 import HeroStage from "./HeroStage";
 import Backdrop from "./Backdrop";
+import { loadPrefs, savePrefs } from "@/lib/prefs";
 import { MemoryRecorder } from "@/lib/live/memory";
 import styles from "./Call.module.css";
 
@@ -77,12 +78,23 @@ export default function Call() {
   const [gateInput, setGateInput] = useState("");
   const hero = useHeroImage();
   const clips = useHeroClips();
-  const [demo, setDemo] = useState(false);
+  const [demo, setDemo] = useState(true);
+  const [parentReady, setParentReady] = useState(false);
   const [wantMemory, setWantMemory] = useState(false);
   const [memory, setMemory] = useState<{ audioUrl: string; ext: string; textUrl: string } | null>(null);
   const [oneShot, setOneShot] = useState<ClipKind | null>(null);
   const [speaking, setSpeaking] = useState(false);
   const speakingRef = useRef(false);
+  useEffect(() => {
+    const p = loadPrefs();
+    /* eslint-disable react-hooks/set-state-in-effect -- one-time read of device storage after mount */
+    setConsent(p.consent);
+    setDemo(p.demo);
+    setAllowCamera(p.camera);
+    setWantMemory(p.memory);
+    setParentReady(p.consent);
+    /* eslint-enable react-hooks/set-state-in-effect */
+  }, []);
   const gateOk = Number(gateInput) === gate.answer;
 
   const selfRef = useRef<HTMLVideoElement>(null);
@@ -224,7 +236,7 @@ export default function Call() {
       const res = await fetch("/api/session", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ parentConsent: consent && gateOk, demo }),
+        body: JSON.stringify({ parentConsent: consent, demo }),
       });
       data = await res.json();
       if (!res.ok) throw new Error((data as unknown as { error?: string }).error || `HTTP ${res.status}`);
@@ -249,6 +261,8 @@ export default function Call() {
           onEnd: () => endCall("assistant"),
         }) as unknown as Session;
       } else {
+        // Loaded only when a live call starts, so the start screen stays light.
+        const { GoogleGenAI, Modality } = await import("@google/genai");
         const ai = new GoogleGenAI({ apiKey: data.token, httpOptions: { apiVersion: "v1beta" } });
         s.session = await ai.live.connect({
           model: data.model,
@@ -362,7 +376,7 @@ export default function Call() {
     step();
 
     cue("(СЦЕНА: Клиентът се свърза по видео. Започни разговора.)", true);
-  }, [allowCamera, consent, cue, demo, endCall, gateOk, onMessage, pushTranscript, wantMemory]);
+  }, [allowCamera, consent, cue, demo, endCall, onMessage, pushTranscript, wantMemory]);
 
   // Attach the camera preview once the call screen is mounted.
   useEffect(() => {
@@ -397,14 +411,27 @@ export default function Call() {
       <main className={styles.lobby}>
         <div className={styles.card}>
           <div className={styles.portraitWrap}>
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={hero.src} alt="" className={styles.portrait} />
+            {clips.urls.idle ? (
+              <video src={clips.urls.idle} poster={hero.src} className={styles.portrait} autoPlay loop muted playsInline />
+            ) : (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={hero.src} alt="" width={168} height={168} fetchPriority="high" decoding="async" className={styles.portrait} />
+            )}
             <span className={styles.onlineDot} aria-hidden />
           </div>
-          <p className={styles.eyebrow}>CALLYOURHERO</p>
           <h1 className={styles.title}>NEURO-SPIDER</h1>
-          <p className={styles.muted}>Твоят приятел робот-паяк те чака за ново приключение. Всеки път е различна мисия!</p>
+          {parentReady && <p className={styles.muted}>Готов е за ново приключение!</p>}
 
+          {parentReady ? (
+            <>
+              <button className={`${styles.start} ${styles.big}`} onClick={startCall} disabled={phase === "connecting"}>
+                <span aria-hidden>📞 </span>
+                {phase === "connecting" ? "Свързване…" : "Обади се на героя"}
+              </button>
+              <a href="/setup" className={styles.heroLink} style={{ display: "block", marginTop: 14 }}>Настройки (за родителя)</a>
+            </>
+          ) : (
+            <>
           <section className={styles.parent} aria-labelledby="parent-title">
             <h2 id="parent-title" className={styles.parentTitle}>За родителя</h2>
             <p className={styles.parentText}>
@@ -437,12 +464,19 @@ export default function Call() {
               />
             </label>
           </section>
-
-          <a href="/setup" className={styles.heroLink} style={{ display: "block", marginBottom: 12 }}>Настройки на героя</a>
-          <button className={styles.start} onClick={startCall} disabled={phase === "connecting" || !consent || !gateOk}>
-            {phase === "connecting" ? "Свързване…" : "Започни приключението"}
-          </button>
-          <p className={styles.hint}>Ще бъдете помолени за достъп до микрофона{allowCamera ? " и камерата" : ""}.</p>
+              <button
+                className={styles.start}
+                disabled={!consent || !gateOk}
+                onClick={() => {
+                  savePrefs({ consent, demo, camera: allowCamera, memory: wantMemory });
+                  setParentReady(true);
+                }}
+              >
+                Запази и продължи
+              </button>
+              <p className={styles.hint}>Това се прави само веднъж на това устройство.</p>
+            </>
+          )}
           {error && <p className={styles.error}>{error}</p>}
         </div>
       </main>
