@@ -104,6 +104,14 @@ export default function Setup() {
         </div>
 
         <div className={styles.heroPick}>
+          <span className={styles.heroPickText}>За детето (по желание)</span>
+          <input className={styles.field} placeholder="Малко име" maxLength={20} value={prefs.child.name} onChange={(e) => update({ child: { ...prefs.child, name: e.target.value } })} />
+          <input className={styles.field} placeholder="Възраст" inputMode="numeric" maxLength={2} value={prefs.child.age ?? ""} onChange={(e) => update({ child: { ...prefs.child, age: e.target.value ? Number(e.target.value) || null : null } })} />
+          <input className={styles.field} placeholder="Какво обича (напр. динозаври)" maxLength={60} value={prefs.child.likes} onChange={(e) => update({ child: { ...prefs.child, likes: e.target.value } })} />
+          <span className={styles.heroPickText}>Героят ще го поздрави по име. При разговор на живо тези думи се изпращат на Gemini; в демо режим остават на устройството. Пиши само малко име.</span>
+        </div>
+
+        <div className={styles.heroPick}>
           <span className={styles.heroPickText}>Всичко наведнъж</span>
           <label className={styles.heroBtn}>
             Избери целия пакет

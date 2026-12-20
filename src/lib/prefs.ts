@@ -4,9 +4,10 @@
  * Parent choices, made once per device and kept in localStorage only.
  * Demo mode is the default until the parent switches to live (Gemini) mode.
  */
-export type Prefs = { consent: boolean; demo: boolean; camera: boolean; memory: boolean };
+import { EMPTY_CHILD, type Child } from "./child";
+export type Prefs = { consent: boolean; demo: boolean; camera: boolean; memory: boolean; child: Child };
 const KEY = "cyh_prefs_v1";
-export const DEFAULT_PREFS: Prefs = { consent: false, demo: true, camera: false, memory: false };
+export const DEFAULT_PREFS: Prefs = { consent: false, demo: true, camera: false, memory: false, child: EMPTY_CHILD };
 
 export function loadPrefs(): Prefs {
   try {
