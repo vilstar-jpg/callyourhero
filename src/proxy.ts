@@ -3,8 +3,7 @@ import { ACCESS_COOKIE, gateEnabled, hasAccess } from "@/lib/access/gate";
 
 const OPEN_PATHS = [
   "/unlock", "/api/unlock", "/go", "/manifest.webmanifest", "/icon.png", "/apple-icon.png",
-  // public sales site
-  "/welcome", "/privacy", "/terms", "/imprint", "/api/checkout", "/checkout/success", "/checkout/cancel",
+  "/privacy",
 ];
 
 export async function proxy(req: NextRequest) {
@@ -17,8 +16,7 @@ export async function proxy(req: NextRequest) {
     return NextResponse.json({ error: "Нужен е код за достъп." }, { status: 401 });
   }
   const url = req.nextUrl.clone();
-  // Visitors without the family code land on the public sales page; the code form is one click away.
-  url.pathname = pathname === "/" ? "/welcome" : "/unlock";
+  url.pathname = "/unlock";
   url.search = "";
   return NextResponse.redirect(url);
 }
