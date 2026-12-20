@@ -16,5 +16,9 @@ export const env = {
   deepseekModel: () => process.env.DEEPSEEK_MODEL || "deepseek-flash",
   deepseekBaseUrl: () => process.env.DEEPSEEK_BASE_URL || "https://api.deepseek.com",
   /** Max new calls per IP per hour; protects the API budget. */
-  callsPerHour: () => Number(process.env.CALLS_PER_IP_PER_HOUR || 10),
+  callsPerHour: () => Number(process.env.CALLS_PER_IP_PER_HOUR || 3),
+  /** Budget guard: hard cap on call length (minutes), whatever the template says. */
+  maxCallMinutes: () => Math.max(1, Number(process.env.MAX_CALL_MINUTES || 5)),
+  /** Budget guard: max new calls per day for the whole site (best effort per warm instance). */
+  callsPerDay: () => Number(process.env.CALLS_PER_DAY || 6),
 };

@@ -20,7 +20,7 @@ type SessionInfo = {
 };
 type Phase = "lobby" | "connecting" | "call" | "ended";
 
-const DIRECTOR_EVERY_MS = 15_000;
+const DIRECTOR_EVERY_MS = 30_000;
 const VIDEO_FPS = 1;
 const MOOD_COLOR: Record<Environment["mood"], string> = {
   calm: "61,220,151",
@@ -426,7 +426,9 @@ export default function Call() {
           {endReason === "connect-failed" && <p className={styles.error}>Връзката с асистента не успя.</p>}
           {endReason === "disconnected" && elapsed < 20 && (
             <p className={styles.error} role="alert">
-              Връзката се прекъсна веднага след началото{closeInfo ? ` (код: ${closeInfo})` : ""}. Покажи това на родителя.
+              {/credit|prepayment|quota|billing/i.test(closeInfo)
+                ? "Асистентът е временно спрян: кредитът на Gemini ключа е свършил. Кажи на родителя."
+                : `Връзката се прекъсна веднага след началото${closeInfo ? ` (код: ${closeInfo})` : ""}. Покажи това на родителя.`}
             </p>
           )}
           <button className={`${styles.start} ${styles.ghost}`} onClick={() => location.reload()}>

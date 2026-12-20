@@ -22,7 +22,13 @@ export async function POST(req: Request) {
     return Response.json({ error: "Твърде много разговори. Опитайте по-късно." }, { status: 429 });
   }
 
-  const template = pickTemplate();
+  if (!allow("global-day", env.callsPerDay(), 24 * 60 * 60 * 1000)) {
+    return Response.json({ error: "Дневният лимит за разговори е достигнат. Опитайте утре." }, { status: 429 });
+  }
+
+  const picked = pickTemplate();
+  // Budget guard: never longer than MAX_CALL_MINUTES (default 5).
+  const template = { ...picked, maxMinutes: Math.min(picked.maxMinutes, env.maxCallMinutes()) };
   const schedule = rollSchedule(template);
   const model = env.geminiLiveModel();
   const now = Date.now();
