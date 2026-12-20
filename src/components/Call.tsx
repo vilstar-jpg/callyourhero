@@ -408,10 +408,16 @@ export default function Call() {
   if (phase === "lobby" || phase === "connecting") {
     return (
       <main className={styles.lobby}>
+        {clips.urls["scene-idle"] && (
+          <>
+            <video src={clips.urls["scene-idle"]} className={styles.lobbyBg} autoPlay loop muted playsInline aria-hidden />
+            <div className={styles.lobbyShade} aria-hidden />
+          </>
+        )}
         <div className={styles.card}>
           <div className={styles.portraitWrap}>
-            {clips.urls.idle ? (
-              <video src={clips.urls.idle} poster={hero.src || undefined} className={styles.portrait} autoPlay loop muted playsInline />
+            {clips.urls.idle || clips.urls["scene-idle"] ? (
+              <video src={clips.urls.idle ?? clips.urls["scene-idle"]} poster={hero.src || undefined} className={styles.portrait} autoPlay loop muted playsInline />
             ) : hero.src ? (
               // eslint-disable-next-line @next/next/no-img-element
               <img src={hero.src} alt="" width={168} height={168} fetchPriority="high" decoding="async" className={styles.portrait} />
@@ -421,7 +427,7 @@ export default function Call() {
             <span className={styles.onlineDot} aria-hidden />
           </div>
           <h1 className={styles.title}>NEURO-SPIDER</h1>
-          {parentReady && clips.ready && !clips.hasAny && !hero.src ? (
+          {parentReady && clips.ready && !clips.hasAny && !clips.hasScene && !hero.src ? (
             <p className={styles.muted}>Героят още няма видеа. Родител: отвори „Настройки“ и избери клиповете (само веднъж).</p>
           ) : (
             parentReady && <p className={styles.muted}>Готов е за ново приключение!</p>
@@ -491,6 +497,12 @@ export default function Call() {
   if (phase === "ended") {
     return (
       <main className={styles.lobby}>
+        {clips.urls["scene-idle"] && (
+          <>
+            <video src={clips.urls["scene-idle"]} className={styles.lobbyBg} autoPlay loop muted playsInline aria-hidden />
+            <div className={styles.lobbyShade} aria-hidden />
+          </>
+        )}
         <div className={styles.card}>
           <h1 className={styles.title}>Разговорът приключи</h1>
           <p className={styles.muted}>Браво! Беше страхотно приключение. Ела пак скоро!</p>
@@ -524,7 +536,16 @@ export default function Call() {
   const activeClip: ClipKind = [wanted, speaking ? "talk" : "idle", "idle", "talk"].find((k) => clips.urls[k as ClipKind]) as ClipKind ?? "idle";
   // Full-scene clips (hero already inside the city) replace the hero card and the background.
   const sceneWanted = (oneShot ? `scene-${oneShot === "jump" ? "alert" : oneShot}` : speaking ? "scene-talk" : mood === "alert" ? "scene-alert" : mood === "tense" ? "scene-think" : "scene-idle") as AnyKind;
-  const sceneActive = ([sceneWanted, speaking ? "scene-talk" : "scene-idle", "scene-idle", "scene-talk"] as AnyKind[]).find((k) => clips.urls[k]) ?? "scene-idle";
+  // Missing moments fall back to the closest clip that exists, so a partial pack still feels alive.
+  const SCENE_FALLBACK: Partial<Record<AnyKind, AnyKind[]>> = {
+    "scene-celebrate": ["scene-wave", "scene-talk"],
+    "scene-goodbye": ["scene-wave", "scene-celebrate"],
+    "scene-alert": ["scene-think", "scene-talk"],
+    "scene-think": ["scene-idle"],
+    "scene-wave": ["scene-talk"],
+  };
+  const sceneActive =
+    ([sceneWanted, ...(SCENE_FALLBACK[sceneWanted] ?? []), speaking ? "scene-talk" : "scene-idle", "scene-idle", "scene-talk"] as AnyKind[]).find((k) => clips.urls[k]) ?? "scene-idle";
   const sceneBg = (info?.template.id ? clips.urls[`bg-${info.template.id}` as AnyKind] : undefined) ?? null;
   return (
     <main className={styles.call}>
