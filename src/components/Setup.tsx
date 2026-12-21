@@ -92,12 +92,18 @@ export default function Setup() {
               onChange={async (e) => {
                 const f = e.target.files?.[0];
                 e.target.value = "";
-                if (f) await hero.choose(f).catch(() => setMsg("Тази снимка не може да се отвори."));
+                if (!f) return;
+                try {
+                  const where = await hero.choose(f);
+                  setMsg(where === "server" ? "Снимката е запазена. Вижда се на всички устройства със семейния QR." : "Снимката е запазена само на това устройство (сървърът не отговори).");
+                } catch {
+                  setMsg("Тази снимка не може да се отвори.");
+                }
               }}
             />
           </label>
           {hero.isCustom && (
-            <button type="button" className={styles.heroLink} onClick={hero.reset}>
+            <button type="button" className={styles.heroLink} onClick={() => void hero.reset()}>
               Махни снимката
             </button>
           )}
