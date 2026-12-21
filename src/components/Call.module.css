@@ -192,3 +192,8 @@ video.avatarPhoto { background: #000; }
 .introBtn:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
 .introSkip { margin-left: auto; }
 .lobbyLinks { display: flex; flex-wrap: wrap; justify-content: center; gap: 0 18px; margin-top: 14px; }
+.heroSwitch { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; margin: 0 0 16px; }
+.heroChip { min-height: 44px; padding: 0 18px; border-radius: 999px; cursor: pointer; font: 600 15px var(--body);
+  color: inherit; background: rgba(255, 255, 255, 0.06); border: 1px solid rgba(244, 239, 230, 0.25); }
+.heroChipOn { border-color: var(--brand-2); background: rgba(61, 220, 151, 0.16); box-shadow: 0 0 0 1px var(--brand-2); }
+.heroChip:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }

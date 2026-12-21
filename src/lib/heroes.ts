@@ -27,7 +27,6 @@ export type Hero = {
   id: HeroId;
   /** Shown on the card, in the call header and in the memory transcript. */
   name: string;
-  tagline: string;
   portrait: MediaSource;
   introVideo: MediaSource;
   avatar: AvatarKind;
@@ -39,7 +38,6 @@ export const HEROES: Record<HeroId, Hero> = {
   neurospider: {
     id: "neurospider",
     name: "NEURO-SPIDER",
-    tagline: "Робот-паяк пазител. Мисли бързо и пази града.",
     portrait: { source: "public", src: "/avatars/neurospider/neurospider.svg" },
     // Delivered later; the call must work without it.
     introVideo: { source: "public", src: "/intro/intro-neurospider.mp4" },
@@ -48,18 +46,18 @@ export const HEROES: Record<HeroId, Hero> = {
   },
   classic: {
     id: "classic",
-    name: "Нашият герой",
-    tagline: "Героят от семейните видеа.",
+    name: "SpiderMan BG Version",
     portrait: { source: "family-photo" },
     introVideo: { source: "family-clip", kind: "intro" },
     avatar: "family-clips",
-    needsFamilyClips: true,
+    // Always offered: uses the family clips and photo when uploaded, the default portrait until then.
+    needsFamilyClips: false,
   },
 };
 
 export const isHeroId = (v: unknown): v is HeroId => typeof v === "string" && (HERO_IDS as readonly string[]).includes(v);
 
-/** Heroes the picker shows: the family hero only when the family has clips. */
+/** Heroes the picker shows. Both are always offered; needsFamilyClips can hide a future hero. */
 export function availableHeroes(hasFamilyClips: boolean): Hero[] {
   return HERO_IDS.map((id) => HEROES[id]).filter((h) => !h.needsFamilyClips || hasFamilyClips);
 }

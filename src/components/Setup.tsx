@@ -50,7 +50,7 @@ export default function Setup() {
     setMsg("");
     try {
       const where = await clips.choose("intro", file);
-      setMsg(where === "server" ? "Интрото е запазено. Ще се пусне преди първото обаждане с „Нашият герой“ на всяко устройство." : "Интрото е над 4 MB и остава само на това устройство.");
+      setMsg(where === "server" ? "Интрото е запазено. Ще се пусне преди първото обаждане със SpiderMan BG Version на всяко устройство." : "Интрото е над 4 MB и остава само на това устройство.");
     } catch (err) {
       setMsg(`Интрото не се зареди: ${(err as Error).message === "too-big" ? "над 30 MB" : "не може да се отвори"}.`);
     }
@@ -192,7 +192,7 @@ export default function Setup() {
           </span>
         </div>
         <div className={styles.heroPick}>
-          <span className={styles.heroPickText}>Интро на „Нашият герой“</span>
+          <span className={styles.heroPickText}>Интро на SpiderMan BG Version</span>
           <label className={styles.heroBtn}>
             {clips.urls.intro ? "Смени интрото" : "Избери интро видео"}
             <input type="file" accept="video/*" hidden data-testid="intro" onChange={(e) => { void onIntro(e.target.files?.[0]); e.target.value = ""; }} />

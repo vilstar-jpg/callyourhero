@@ -11,9 +11,10 @@ describe("hero registry", () => {
       const h = HEROES[id];
       expect(h.id).toBe(id);
       expect(h.name.length).toBeGreaterThan(0);
-      expect(h.tagline.length).toBeGreaterThan(0);
     }
     expect(DEFAULT_HERO_ID).toBe("neurospider");
+    expect(HEROES.neurospider.name).toBe("NEURO-SPIDER");
+    expect(HEROES.classic.name).toBe("SpiderMan BG Version");
   });
 
   it("ships only public assets for NeuroSpider and nothing private in the repo for the family hero", () => {
@@ -27,14 +28,14 @@ describe("hero registry", () => {
     expect(classic.portrait.source).toBe("family-photo");
   });
 
-  it("offers the family hero only when the family has clips", () => {
-    expect(availableHeroes(false).map((h) => h.id)).toEqual(["neurospider"]);
+  it("always offers both heroes, with or without family clips", () => {
+    expect(availableHeroes(false).map((h) => h.id)).toEqual(["neurospider", "classic"]);
     expect(availableHeroes(true).map((h) => h.id)).toEqual(["neurospider", "classic"]);
   });
 
   it("resolves the saved choice and falls back to the default", () => {
     expect(resolveHero("classic", true).id).toBe("classic");
-    expect(resolveHero("classic", false).id).toBe("neurospider");
+    expect(resolveHero("classic", false).id).toBe("classic");
     expect(resolveHero("spider-man", true).id).toBe("neurospider");
     expect(resolveHero(undefined, true).id).toBe("neurospider");
     expect(isHeroId("neurospider")).toBe(true);
