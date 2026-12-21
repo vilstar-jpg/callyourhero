@@ -17,7 +17,7 @@ import { UtteranceDetector } from "@/lib/avatar/signal";
 import { goAwayDrainMs, onCloseAction, retryDelayMs } from "@/lib/live/resume";
 import { PhoneFrame, WebSplat, SELFIE_AT_MS, type Shot } from "./Cinematic";
 import { loadPrefs, updatePrefs, type AvatarMode } from "@/lib/prefs";
-import { PREFERRED_HERO_ID, introUrl, resolveHero, type HeroId } from "@/lib/heroes";
+import { DEFAULT_HERO_ID, availableHeroes, introUrl, resolveHero, type HeroId } from "@/lib/heroes";
 import { introCountsAsSeen, markIntroSeen, resetIntro, shouldPlayIntro, type IntroEnd, type IntroSeen } from "@/lib/intro";
 import IntroPlayer from "./IntroPlayer";
 import { MemoryRecorder } from "@/lib/live/memory";
@@ -91,7 +91,7 @@ export default function Call() {
   const [allowCamera, setAllowCamera] = useState(false);
   const heroImg = useHeroImage();
   // The hero picked on /start, and which intros this device has already played.
-  const [heroPref, setHeroPref] = useState<HeroId>(PREFERRED_HERO_ID);
+  const [heroPref, setHeroPref] = useState<HeroId>(DEFAULT_HERO_ID);
   const [introSeen, setIntroSeen] = useState<IntroSeen>({});
   const [introSrc, setIntroSrc] = useState<string | null>(null);
   const clips = useHeroClips();
@@ -103,7 +103,8 @@ export default function Call() {
   const heroUrls: Partial<Record<AnyKind, string>> = family ? clips.urls : {};
   const heroHasScene = family && clips.hasScene;
   const heroHasAny = family && clips.hasAny;
-  const heroPhoto = family ? (heroImg.isCustom ? heroImg.src : undefined) : hero.portrait.source === "public" ? hero.portrait.src : undefined;
+  // Without an uploaded photo, heroImg.src is the default portrait, so the family hero never shows an empty frame.
+  const heroPhoto = family ? heroImg.src : hero.portrait.source === "public" ? hero.portrait.src : undefined;
   const [demo, setDemo] = useState(true);
   const parentReady = true;
   const [wantMemory, setWantMemory] = useState(false);
@@ -603,6 +604,11 @@ export default function Call() {
     void startCall();
   }, [hero.id, startCall]);
 
+  /** Switch hero right on the call screen; saved like the choice on /start. */
+  const pickHero = (id: HeroId) => {
+    setHeroPref(updatePrefs(() => ({ hero: id })).hero);
+  };
+
   const replayIntro = () => {
     const next = updatePrefs((p) => ({ introSeen: resetIntro(p.introSeen, hero.id) }));
     setIntroSeen(next.introSeen);
@@ -662,7 +668,7 @@ export default function Call() {
             <span className={styles.onlineDot} aria-hidden />
           </div>
           <h1 className={styles.title}>{hero.name}</h1>
-          {parentReady && clips.ready && family && !heroHasAny && !heroHasScene && !heroPhoto ? (
+          {parentReady && clips.ready && family && !heroHasAny && !heroHasScene && !heroImg.isCustom ? (
             <p className={styles.muted}>Героят още няма видеа. Родител: отвори „Настройки“ и избери клиповете (само веднъж).</p>
           ) : (
             parentReady && <p className={styles.muted}>Готов е за ново приключение!</p>
@@ -674,6 +680,21 @@ export default function Call() {
                 <span aria-hidden>📞 </span>
                 {phase === "connecting" ? "Свързване…" : "Обади се на героя"}
               </button>
+              <div className={styles.heroSwitch} role="radiogroup" aria-label="Избери герой">
+                {availableHeroes(familyHasClips).map((h) => (
+                  <button
+                    key={h.id}
+                    type="button"
+                    role="radio"
+                    aria-checked={h.id === hero.id}
+                    className={`${styles.heroChip} ${h.id === hero.id ? styles.heroChipOn : ""}`}
+                    onClick={() => pickHero(h.id)}
+                    disabled={phase !== "lobby"}
+                  >
+                    {h.name}
+                  </button>
+                ))}
+              </div>
               <div className={styles.lobbyLinks}>
                 <a href="/start" className={styles.heroLink}>Смени героя</a>
                 {introSeen[hero.id] && introUrl(hero, clips.urls) && (

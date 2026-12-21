@@ -36,7 +36,7 @@ describe("first-call intro", () => {
 describe("prefs normalisation", () => {
   it("keeps old saved prefs working with the new fields", () => {
     const p = normalizePrefs({ consent: true, demo: false });
-    expect(p.hero).toBe("classic");
+    expect(p.hero).toBe("neurospider");
     expect(p.introSeen).toEqual({});
     expect(p.consent).toBe(true);
   });

@@ -7,12 +7,9 @@
  * and intro live in the private clip store behind the family gate and are
  * never bundled in this public repository.
  */
-export const HERO_IDS = ["classic", "neurospider"] as const;
+export const HERO_IDS = ["neurospider", "classic"] as const;
 export type HeroId = (typeof HERO_IDS)[number];
-/** Always available fallback (public assets only). */
 export const DEFAULT_HERO_ID: HeroId = "neurospider";
-/** First choice when the family clips are there. */
-export const PREFERRED_HERO_ID: HeroId = "classic";
 
 /** "live": LiveAvatar with the hero's public assets. "family-clips": the family's private clips and photo. */
 export type AvatarKind = "live" | "family-clips";
@@ -30,7 +27,6 @@ export type Hero = {
   id: HeroId;
   /** Shown on the card, in the call header and in the memory transcript. */
   name: string;
-  tagline: string;
   portrait: MediaSource;
   introVideo: MediaSource;
   avatar: AvatarKind;
@@ -42,7 +38,6 @@ export const HEROES: Record<HeroId, Hero> = {
   neurospider: {
     id: "neurospider",
     name: "NEURO-SPIDER",
-    tagline: "Робот-паяк пазител. Мисли бързо и пази града.",
     portrait: { source: "public", src: "/avatars/neurospider/neurospider.svg" },
     // Delivered later; the call must work without it.
     introVideo: { source: "public", src: "/intro/intro-neurospider.mp4" },
@@ -51,8 +46,7 @@ export const HEROES: Record<HeroId, Hero> = {
   },
   classic: {
     id: "classic",
-    name: "Спайдърмен",
-    tagline: "Обади се на Спайдърмен. Говори на български.",
+    name: "SpiderMan BG Version",
     portrait: { source: "family-photo" },
     introVideo: { source: "family-clip", kind: "intro" },
     avatar: "family-clips",
@@ -63,14 +57,14 @@ export const HEROES: Record<HeroId, Hero> = {
 
 export const isHeroId = (v: unknown): v is HeroId => typeof v === "string" && (HERO_IDS as readonly string[]).includes(v);
 
-/** Heroes the picker shows: the family hero only when the family has clips. */
+/** Heroes the picker shows. Both are always offered; needsFamilyClips can hide a future hero. */
 export function availableHeroes(hasFamilyClips: boolean): Hero[] {
   return HERO_IDS.map((id) => HEROES[id]).filter((h) => !h.needsFamilyClips || hasFamilyClips);
 }
 
 /** The hero a call really uses: the saved choice if it is still offered, else the default. */
 export function resolveHero(id: unknown, hasFamilyClips: boolean): Hero {
-  const hero = isHeroId(id) ? HEROES[id] : HEROES[PREFERRED_HERO_ID];
+  const hero = isHeroId(id) ? HEROES[id] : HEROES[DEFAULT_HERO_ID];
   return availableHeroes(hasFamilyClips).includes(hero) ? hero : HEROES[DEFAULT_HERO_ID];
 }
 
