@@ -19,7 +19,7 @@ export default function Start() {
   const steps = [
     { ok: prefs.consent, title: "Съгласие на родителя", text: "Дава се на екрана преди първото обаждане.", href: "/", cta: "Към обаждането" },
     { ok: Boolean(prefs.child.name), title: "Име на детето (по желание)", text: "Героят поздравява по име. Пази се само на това устройство.", href: "/setup", cta: "Въведи име" },
-    { ok: clips.hasAny || clips.hasScene, title: "Видеа на „Нашият герой“ (по желание)", text: "Семейните видеа се качват веднъж от родителя. Тогава може да се избере и „Нашият герой“.", href: "/setup", cta: "Качи видеата" },
+    { ok: clips.hasAny || clips.hasScene, title: "Видеа на SpiderMan BG Version", text: "Семейните видеа се качват веднъж от родителя.", href: "/setup", cta: "Качи видеата" },
     { ok: prefs.demo, title: "Тестов режим е включен", text: "Безплатно, без микрофон. Изключете го в Настройки, за да говори героят на живо.", href: "/setup", cta: "Настройки" },
   ];
   const ready = steps[0].ok;

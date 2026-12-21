@@ -35,7 +35,8 @@ export default function HeroPicker() {
     // eslint-disable-next-line @next/next/no-img-element -- private data URL from the family store
     if (photo.isCustom) return <img src={photo.src} alt="" className={styles.heroImg} />;
     const clip = clips.urls.idle ?? clips.urls["scene-idle"];
-    return clip ? <video src={`${clip}#t=0.5`} className={styles.heroImg} muted playsInline preload="metadata" aria-hidden /> : <span className={styles.heroImg} aria-hidden />;
+    // eslint-disable-next-line @next/next/no-img-element -- default portrait until the family uploads one
+    return clip ? <video src={`${clip}#t=0.5`} className={styles.heroImg} muted playsInline preload="metadata" aria-hidden /> : <img src={photo.src} alt="" className={styles.heroImg} />;
   };
 
   return (
@@ -50,7 +51,6 @@ export default function HeroPicker() {
               <input type="radio" name="hero" value={h.id} checked={on} onChange={() => pick(h.id)} />
               {picture(h)}
               <span className={styles.heroName}>{h.name}</span>
-              <span className={styles.heroTag}>{h.tagline}</span>
               {on && <span className={styles.heroTag} style={{ color: "var(--brand-2)" }}>✓ Избран</span>}
             </label>
           );
