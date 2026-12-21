@@ -29,4 +29,4 @@ Copyright clearance for artwork and story is separate from trademark clearance f
 
 ## Hero intro and story files
 
-`public/intro/intro-neurospider.mp4` and `public/story/neurospider-glava-1.pdf` are public repository files. Add them only when they are project-authored (or licensed for redistribution) and show the original NeuroSpider design. The family hero's intro is uploaded to the private clip store (`intro` kind) and must never be committed.
+`public/story/neurospider-glava-1.pdf` is a public repository file. Add it only when it is project-authored (or licensed for redistribution) and shows the original NeuroSpider design. Hero videos (kinds `intro`, `intro-neurospider`, `live-neurospider`) are uploaded to the private clip store and must never be committed.

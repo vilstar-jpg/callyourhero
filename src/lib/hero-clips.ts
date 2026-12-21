@@ -42,7 +42,19 @@ export const BG_LABELS: Record<(typeof BG_KINDS)[number], string> = {
 /** The family hero's first-call intro, played full-screen once (private storage, like the clips). */
 export const INTRO_KINDS = ["intro"] as const;
 export const INTRO_LABELS: Record<(typeof INTRO_KINDS)[number], string> = { intro: "интро преди първото обаждане" };
-export const ALL_KINDS = [...CLIP_KINDS, ...SCENE_KINDS, ...BG_KINDS, ...INTRO_KINDS] as const;
+/** NeuroSpider's own first-call intro and the clip shown while it talks (private storage). */
+export const NEURO_KINDS = ["intro-neurospider", "live-neurospider"] as const;
+export const NEURO_LABELS: Record<(typeof NEURO_KINDS)[number], string> = {
+  "intro-neurospider": "интро",
+  "live-neurospider": "по време на разговора",
+};
+/** The NeuroSpider slot a file belongs to by its name, or null when it is not NeuroSpider's. */
+export function neuroKind(fileName: string): (typeof NEURO_KINDS)[number] | null {
+  if (!/neuro.?spider|невро.?спайдър/i.test(fileName)) return null;
+  if (/intro|интро/i.test(fileName)) return "intro-neurospider";
+  return /live|разговор/i.test(fileName) ? "live-neurospider" : null;
+}
+export const ALL_KINDS = [...CLIP_KINDS, ...SCENE_KINDS, ...BG_KINDS, ...INTRO_KINDS, ...NEURO_KINDS] as const;
 export type AnyKind = (typeof ALL_KINDS)[number];
 export const MAX_CLIP_BYTES = 30 * 1024 * 1024;
 

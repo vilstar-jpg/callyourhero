@@ -10,7 +10,9 @@ export const SCENE_KINDS = ["scene-idle", "scene-talk", "scene-wave", "scene-thi
 export const BG_KINDS = ["bg-city-rooftops", "bg-city-neon-night", "bg-city-bridge-builders"] as const;
 /** The family hero's first-call intro. */
 export const INTRO_KINDS = ["intro"] as const;
-export const KINDS = [...HERO_KINDS, ...SCENE_KINDS, ...BG_KINDS, ...INTRO_KINDS] as const;
+/** NeuroSpider's own first-call intro and the clip shown while it talks. */
+export const NEURO_KINDS = ["intro-neurospider", "live-neurospider"] as const;
+export const KINDS = [...HERO_KINDS, ...SCENE_KINDS, ...BG_KINDS, ...INTRO_KINDS, ...NEURO_KINDS] as const;
 export type Kind = (typeof KINDS)[number];
 export const isKind = (v: string): v is Kind => (KINDS as readonly string[]).includes(v);
 

@@ -17,7 +17,7 @@ import { UtteranceDetector } from "@/lib/avatar/signal";
 import { goAwayDrainMs, onCloseAction, retryDelayMs } from "@/lib/live/resume";
 import { PhoneFrame, WebSplat, SELFIE_AT_MS, type Shot } from "./Cinematic";
 import { loadPrefs, updatePrefs, type AvatarMode } from "@/lib/prefs";
-import { DEFAULT_HERO_ID, availableHeroes, introUrl, resolveHero, type HeroId } from "@/lib/heroes";
+import { DEFAULT_HERO_ID, availableHeroes, heroClips, introUrl, resolveHero, type HeroId } from "@/lib/heroes";
 import { introCountsAsSeen, markIntroSeen, resetIntro, shouldPlayIntro, type IntroEnd, type IntroSeen } from "@/lib/intro";
 import IntroPlayer from "./IntroPlayer";
 import { MemoryRecorder } from "@/lib/live/memory";
@@ -78,7 +78,7 @@ export default function Call() {
   const [env, setEnv] = useState<Environment | null>(null);
   const [status, setStatus] = useState("Свързване…");
   // Cinematic intro: wide shot -> web hits the screen -> pulled in -> selfie from the hero's phone.
-  const [shot, setShot] = useState<Shot>("wide");
+  const [cineShot, setShot] = useState<Shot>("wide");
   const [elapsed, setElapsed] = useState(0);
   const [captions, setCaptions] = useState<Turn[]>([]);
   const [micOn, setMicOn] = useState(true);
@@ -99,12 +99,16 @@ export default function Call() {
   // Until the clip list has loaded, trust the saved choice; then fall back if the family hero has no clips.
   const hero = resolveHero(heroPref, clips.ready ? familyHasClips : true);
   const family = hero.avatar === "family-clips";
-  /** Clips of the chosen hero: the family's private ones, or none for the built-in character. */
-  const heroUrls: Partial<Record<AnyKind, string>> = family ? clips.urls : {};
-  const heroHasScene = family && clips.hasScene;
+  /** Clips of the chosen hero: the family's private ones, or the built-in character's own call clip. */
+  const heroUrls: Partial<Record<AnyKind, string>> = heroClips(hero, clips.urls);
+  const heroHasScene = Boolean(heroUrls["scene-idle"] || heroUrls["scene-talk"]);
+  // A real intro video, or a hero already framed as a video call, replaces the drawn camera opening.
+  const directOpening = Boolean(introSrc) || (!family && heroHasScene);
+  const shot: Shot = directOpening ? "normal" : cineShot;
   const heroHasAny = family && clips.hasAny;
   // Without an uploaded photo, heroImg.src is the default portrait, so the family hero never shows an empty frame.
-  const heroPhoto = family ? heroImg.src : hero.portrait.source === "public" ? hero.portrait.src : undefined;
+  // NeuroSpider's drawn portrait is not used as a poster once it has a real clip.
+  const heroPhoto = family ? heroImg.src : heroHasScene ? undefined : hero.portrait.source === "public" ? hero.portrait.src : undefined;
   const [demo, setDemo] = useState(true);
   const parentReady = true;
   const [wantMemory, setWantMemory] = useState(false);
@@ -587,7 +591,10 @@ export default function Call() {
   /** „Обади се“: before the first call with this hero, its intro plays full-screen; then the call starts. */
   const onCallClick = useCallback(() => {
     const url = introUrl(hero, clips.urls);
-    if (!shouldPlayIntro(introSeen, hero.id, url)) return void startCall();
+    if (!shouldPlayIntro(introSeen, hero.id, url)) {
+      setIntroSrc(null);
+      return void startCall();
+    }
     // Unlock audio on this tap: the call starts later, after the video, without a new tap.
     const s = r.current;
     if (!s.player || s.player.ctx.state === "closed") s.player = new AudioPlayer();
@@ -600,7 +607,8 @@ export default function Call() {
       const next = updatePrefs((p) => ({ introSeen: markIntroSeen(p.introSeen, hero.id) }));
       setIntroSeen(next.introSeen);
     }
-    setIntroSrc(null);
+    // The player stays on the intro's last picture while the call connects.
+    if (end === "missing") setIntroSrc(null);
     void startCall();
   }, [hero.id, startCall]);
 
@@ -642,8 +650,8 @@ export default function Call() {
 
   const mmss = `${String(Math.floor(elapsed / 60)).padStart(2, "0")}:${String(elapsed % 60).padStart(2, "0")}`;
 
-  if (phase === "intro" && introSrc) {
-    return <IntroPlayer src={introSrc} heroName={hero.name} onDone={onIntroDone} />;
+  if ((phase === "intro" || phase === "connecting") && introSrc) {
+    return <IntroPlayer src={introSrc} heroName={hero.name} connecting={phase === "connecting"} onDone={onIntroDone} />;
   }
 
   if (phase === "lobby" || phase === "connecting" || phase === "intro") {
@@ -676,7 +684,7 @@ export default function Call() {
 
           {parentReady && (
             <>
-              <button className={`${styles.start} ${styles.big}`} onClick={onCallClick} disabled={phase !== "lobby"}>
+              <button className={`${styles.start} ${styles.big}`} onClick={onCallClick} disabled={phase !== "lobby" || !clips.ready}>
                 <span aria-hidden>📞 </span>
                 {phase === "connecting" ? "Свързване…" : "Обади се на героя"}
               </button>
@@ -767,7 +775,7 @@ export default function Call() {
   const sceneBg = (info?.template.id ? clips.urls[`bg-${info.template.id}` as AnyKind] : undefined) ?? null;
   return (
     <main className={styles.call}>
-      <div className={styles.stage} style={{ background: env?.background }}>
+      <div className={`${styles.stage} ${directOpening ? styles.stageDirect : ""}`} style={{ background: env?.background }}>
         <div className={`${styles.shake} ${shot === "web" ? styles.hit : ""}`}>
         {/* Wide-shot surround: the same scene, blurred, so the sky and light match the hero. */}
         {(heroHasScene ? heroUrls["scene-idle"] : sceneBg) && (
