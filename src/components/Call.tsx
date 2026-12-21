@@ -17,7 +17,7 @@ import { UtteranceDetector } from "@/lib/avatar/signal";
 import { goAwayDrainMs, onCloseAction, retryDelayMs } from "@/lib/live/resume";
 import { PhoneFrame, WebSplat, SELFIE_AT_MS, type Shot } from "./Cinematic";
 import { loadPrefs, updatePrefs, type AvatarMode } from "@/lib/prefs";
-import { DEFAULT_HERO_ID, introUrl, resolveHero, type HeroId } from "@/lib/heroes";
+import { PREFERRED_HERO_ID, introUrl, resolveHero, type HeroId } from "@/lib/heroes";
 import { introCountsAsSeen, markIntroSeen, resetIntro, shouldPlayIntro, type IntroEnd, type IntroSeen } from "@/lib/intro";
 import IntroPlayer from "./IntroPlayer";
 import { MemoryRecorder } from "@/lib/live/memory";
@@ -91,7 +91,7 @@ export default function Call() {
   const [allowCamera, setAllowCamera] = useState(false);
   const heroImg = useHeroImage();
   // The hero picked on /start, and which intros this device has already played.
-  const [heroPref, setHeroPref] = useState<HeroId>(DEFAULT_HERO_ID);
+  const [heroPref, setHeroPref] = useState<HeroId>(PREFERRED_HERO_ID);
   const [introSeen, setIntroSeen] = useState<IntroSeen>({});
   const [introSrc, setIntroSrc] = useState<string | null>(null);
   const clips = useHeroClips();

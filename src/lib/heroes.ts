@@ -7,9 +7,12 @@
  * and intro live in the private clip store behind the family gate and are
  * never bundled in this public repository.
  */
-export const HERO_IDS = ["neurospider", "classic"] as const;
+export const HERO_IDS = ["classic", "neurospider"] as const;
 export type HeroId = (typeof HERO_IDS)[number];
+/** Always available fallback (public assets only). */
 export const DEFAULT_HERO_ID: HeroId = "neurospider";
+/** First choice when the family clips are there. */
+export const PREFERRED_HERO_ID: HeroId = "classic";
 
 /** "live": LiveAvatar with the hero's public assets. "family-clips": the family's private clips and photo. */
 export type AvatarKind = "live" | "family-clips";
@@ -48,12 +51,13 @@ export const HEROES: Record<HeroId, Hero> = {
   },
   classic: {
     id: "classic",
-    name: "Нашият герой",
-    tagline: "Героят от семейните видеа.",
+    name: "Спайдърмен",
+    tagline: "Обади се на Спайдърмен. Говори на български.",
     portrait: { source: "family-photo" },
     introVideo: { source: "family-clip", kind: "intro" },
     avatar: "family-clips",
-    needsFamilyClips: true,
+    // Always offered: uses the family clips and photo when uploaded, the default portrait until then.
+    needsFamilyClips: false,
   },
 };
 
@@ -66,7 +70,7 @@ export function availableHeroes(hasFamilyClips: boolean): Hero[] {
 
 /** The hero a call really uses: the saved choice if it is still offered, else the default. */
 export function resolveHero(id: unknown, hasFamilyClips: boolean): Hero {
-  const hero = isHeroId(id) ? HEROES[id] : HEROES[DEFAULT_HERO_ID];
+  const hero = isHeroId(id) ? HEROES[id] : HEROES[PREFERRED_HERO_ID];
   return availableHeroes(hasFamilyClips).includes(hero) ? hero : HEROES[DEFAULT_HERO_ID];
 }
 

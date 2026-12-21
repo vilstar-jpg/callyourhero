@@ -2,10 +2,10 @@
 
 /**
  * Parent choices, made once per device and kept in localStorage only.
- * Demo mode is the default until the parent switches to live (Gemini) mode.
+ * Live (Gemini) mode is the default; the parent can switch to the free demo in Setup.
  */
 import { EMPTY_CHILD, type Child } from "./child";
-import { DEFAULT_HERO_ID, isHeroId, type HeroId } from "./heroes";
+import { PREFERRED_HERO_ID, isHeroId, type HeroId } from "./heroes";
 import type { IntroSeen } from "./intro";
 /** "live": real hero videos follow the conversation state and voice; "classic": the earlier clip switching. */
 export type AvatarMode = "live" | "classic";
@@ -22,7 +22,7 @@ export type Prefs = {
   introSeen: IntroSeen;
 };
 const KEY = "cyh_prefs_v1";
-export const DEFAULT_PREFS: Prefs = { consent: false, demo: true, camera: false, memory: false, avatar: "live", child: EMPTY_CHILD, hero: DEFAULT_HERO_ID, introSeen: {} };
+export const DEFAULT_PREFS: Prefs = { consent: false, demo: false, camera: false, memory: false, avatar: "live", child: EMPTY_CHILD, hero: PREFERRED_HERO_ID, introSeen: {} };
 
 export function loadPrefs(): Prefs {
   try {
@@ -37,7 +37,7 @@ export function loadPrefs(): Prefs {
 /** Fills in defaults and drops values an older or edited copy may hold. */
 export function normalizePrefs(raw: unknown): Prefs {
   const p = { ...DEFAULT_PREFS, ...(raw && typeof raw === "object" ? (raw as Partial<Prefs>) : {}) };
-  if (!isHeroId(p.hero)) p.hero = DEFAULT_HERO_ID;
+  if (!isHeroId(p.hero)) p.hero = PREFERRED_HERO_ID;
   const seen: IntroSeen = {};
   if (p.introSeen && typeof p.introSeen === "object") {
     for (const [k, v] of Object.entries(p.introSeen)) if (isHeroId(k) && v === true) seen[k] = true;
