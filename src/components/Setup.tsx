@@ -85,7 +85,12 @@ export default function Setup() {
   async function onVideos(files: FileList | null, mode: "hero" | "scene" | "bg" = "hero") {
     if (!files?.length) return;
     setMsg("");
-    const list = Array.from(files);
+    // NeuroSpider's files never land in the family hero's slots, whichever button was used.
+    const all = Array.from(files);
+    const neuro = all.filter((f) => neuroKind(f.name));
+    if (neuro.length) await onNeuro(neuro);
+    const list = all.filter((f) => !neuro.includes(f));
+    if (!list.length) return;
     const picked = mode === "scene" ? assignClips(list, SCENE_KINDS) : mode === "bg" ? assignClips(list, BG_KINDS) : assignClips(list);
     const failed: string[] = [];
     let local = 0;
