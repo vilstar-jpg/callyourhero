@@ -3,13 +3,12 @@
 import { useCallback, useEffect, useState } from "react";
 
 /**
- * A parent can pick their own picture for the hero. It is resized in the
- * browser and kept in this device's localStorage only: it is never uploaded,
- * never sent to Gemini and never part of the repository or the public site.
+ * Original project-authored SVG is the built-in character portrait.
+ * A parent may replace it with an image they own or are licensed to use.
+ * Uploaded images stay in this device's localStorage and are never sent to Gemini.
  */
-/** No built-in picture: the family version shows only the real hero clips (or the parent's own photo). */
-export const DEFAULT_HERO = "";
-const KEY = "cyh_hero_image_v1";
+export const DEFAULT_HERO = "/avatars/neurospider/neurospider.svg";
+const KEY = "cyh_hero_image_v2";
 const W = 600;
 const H = 800;
 
@@ -39,7 +38,7 @@ export function useHeroImage() {
       // eslint-disable-next-line react-hooks/set-state-in-effect -- read once from device storage after mount
       if (saved?.startsWith("data:image/jpeg")) setSrc(saved);
     } catch {
-      /* storage blocked: keep the default */
+      /* storage blocked: keep the original built-in SVG */
     }
   }, []);
 
@@ -62,5 +61,5 @@ export function useHeroImage() {
     setSrc(DEFAULT_HERO);
   }, []);
 
-  return { src, isCustom: src !== "", choose, reset };
+  return { src, isCustom: src !== DEFAULT_HERO, choose, reset };
 }

@@ -43,7 +43,7 @@ export const ALL_KINDS = [...CLIP_KINDS, ...SCENE_KINDS, ...BG_KINDS] as const;
 export type AnyKind = (typeof ALL_KINDS)[number];
 export const MAX_CLIP_BYTES = 30 * 1024 * 1024;
 
-const DB = "cyh_hero_clips_v1";
+const DB = "cyh_hero_clips_v2";
 const STORE = "clips";
 
 function open(): Promise<IDBDatabase> {

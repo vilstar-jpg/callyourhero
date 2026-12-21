@@ -3,8 +3,6 @@ import type { NextConfig } from "next";
 const nextConfig: NextConfig = {
   poweredByHeader: false,
   compress: true,
-  // The default clip pack is read from disk at runtime, so it must be bundled with the clip routes.
-  outputFileTracingIncludes: { "/api/clips/**": ["./private-clips/**"] },
   async headers() {
     return [
       {
