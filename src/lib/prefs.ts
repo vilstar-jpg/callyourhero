@@ -2,7 +2,7 @@
 
 /**
  * Parent choices, made once per device and kept in localStorage only.
- * Demo mode is the default until the parent switches to live (Gemini) mode.
+ * Live (Gemini) mode is the default; the parent can switch to the free demo in Setup.
  */
 import { EMPTY_CHILD, type Child } from "./child";
 import { DEFAULT_HERO_ID, isHeroId, type HeroId } from "./heroes";
@@ -22,7 +22,7 @@ export type Prefs = {
   introSeen: IntroSeen;
 };
 const KEY = "cyh_prefs_v1";
-export const DEFAULT_PREFS: Prefs = { consent: false, demo: true, camera: false, memory: false, avatar: "live", child: EMPTY_CHILD, hero: DEFAULT_HERO_ID, introSeen: {} };
+export const DEFAULT_PREFS: Prefs = { consent: false, demo: false, camera: false, memory: false, avatar: "live", child: EMPTY_CHILD, hero: DEFAULT_HERO_ID, introSeen: {} };
 
 export function loadPrefs(): Prefs {
   try {
