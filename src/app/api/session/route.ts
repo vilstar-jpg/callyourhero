@@ -7,6 +7,7 @@ import { buildSystemInstruction } from "@/lib/prompt";
 import { logStart } from "@/lib/server/calllog";
 import { sanitizeChild } from "@/lib/child";
 import { LIVE_TOOLS } from "@/lib/live/tools";
+import { DEFAULT_HERO_ID, HEROES, isHeroId } from "@/lib/heroes";
 
 /**
  * Starts a call: picks a random scenario, rolls its events and mints a one-use
@@ -16,10 +17,13 @@ import { LIVE_TOOLS } from "@/lib/live/tools";
  */
 export async function POST(req: Request) {
   // Children's calls start only after a parent or guardian has agreed (GDPR Art. 8).
-  const body = (await req.json().catch(() => null)) as { parentConsent?: unknown; demo?: unknown; child?: unknown } | null;
+  const body = (await req.json().catch(() => null)) as { parentConsent?: unknown; demo?: unknown; child?: unknown; hero?: unknown } | null;
   if (body?.parentConsent !== true) {
     return Response.json({ error: "Нужно е съгласие от родител." }, { status: 403 });
   }
+  // The hero picked on /start; anything unknown falls back to the default character.
+  const heroId = isHeroId(body.hero) ? body.hero : DEFAULT_HERO_ID;
+  const withHero = <T extends { persona: { name: string } }>(t: T): T => ({ ...t, persona: { ...t.persona, name: HEROES[heroId].name } });
   // Free test mode: same scene and schedule, but no Gemini token and no budget used.
   if (body.demo === true) {
     const t = { ...pickTemplate() };
@@ -30,7 +34,7 @@ export async function POST(req: Request) {
       callId,
       token: "",
       model: "demo",
-      template: toPublic(t),
+      template: withHero(toPublic(t)),
       schedule: rollSchedule(t).map(({ id, atSec, cue, environment }) => ({ id, atSec, cue, environment })),
     });
   }
@@ -61,7 +65,7 @@ export async function POST(req: Request) {
           model,
           config: {
             responseModalities: [Modality.AUDIO],
-            systemInstruction: buildSystemInstruction(template, sanitizeChild(body.child)),
+            systemInstruction: buildSystemInstruction(template, sanitizeChild(body.child), heroId),
             speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: template.persona.voice } } },
             tools: [{ functionDeclarations: LIVE_TOOLS }],
             inputAudioTranscription: {},
@@ -78,7 +82,7 @@ export async function POST(req: Request) {
       callId,
       token: token.name,
       model,
-      template: toPublic(template),
+      template: withHero(toPublic(template)),
       schedule: schedule.map(({ id, atSec, cue, environment }) => ({ id, atSec, cue, environment })),
     });
   } catch (err) {

@@ -16,7 +16,10 @@ import { avatarReducer, timedEvent, LateAudioGate, type AvatarEvent, type Avatar
 import { UtteranceDetector } from "@/lib/avatar/signal";
 import { goAwayDrainMs, onCloseAction, retryDelayMs } from "@/lib/live/resume";
 import { PhoneFrame, WebSplat, SELFIE_AT_MS, type Shot } from "./Cinematic";
-import { loadPrefs, type AvatarMode } from "@/lib/prefs";
+import { loadPrefs, updatePrefs, type AvatarMode } from "@/lib/prefs";
+import { DEFAULT_HERO_ID, introUrl, resolveHero, type HeroId } from "@/lib/heroes";
+import { introCountsAsSeen, markIntroSeen, resetIntro, shouldPlayIntro, type IntroEnd, type IntroSeen } from "@/lib/intro";
+import IntroPlayer from "./IntroPlayer";
 import { MemoryRecorder } from "@/lib/live/memory";
 import styles from "./Call.module.css";
 
@@ -28,7 +31,7 @@ type SessionInfo = {
   template: PublicTemplate;
   schedule: ScheduledEvent[];
 };
-type Phase = "lobby" | "connecting" | "call" | "ended";
+type Phase = "lobby" | "intro" | "connecting" | "call" | "ended";
 
 const DIRECTOR_EVERY_MS = 30_000;
 /** How long a scene signal shows the hero's alert reaction. */
@@ -86,8 +89,21 @@ export default function Call() {
   // Family demo: no consent screen; the family code/QR is the gate.
   const consent = true;
   const [allowCamera, setAllowCamera] = useState(false);
-  const hero = useHeroImage();
+  const heroImg = useHeroImage();
+  // The hero picked on /start, and which intros this device has already played.
+  const [heroPref, setHeroPref] = useState<HeroId>(DEFAULT_HERO_ID);
+  const [introSeen, setIntroSeen] = useState<IntroSeen>({});
+  const [introSrc, setIntroSrc] = useState<string | null>(null);
   const clips = useHeroClips();
+  const familyHasClips = clips.hasAny || clips.hasScene;
+  // Until the clip list has loaded, trust the saved choice; then fall back if the family hero has no clips.
+  const hero = resolveHero(heroPref, clips.ready ? familyHasClips : true);
+  const family = hero.avatar === "family-clips";
+  /** Clips of the chosen hero: the family's private ones, or none for the built-in character. */
+  const heroUrls: Partial<Record<AnyKind, string>> = family ? clips.urls : {};
+  const heroHasScene = family && clips.hasScene;
+  const heroHasAny = family && clips.hasAny;
+  const heroPhoto = family ? (heroImg.isCustom ? heroImg.src : undefined) : hero.portrait.source === "public" ? hero.portrait.src : undefined;
   const [demo, setDemo] = useState(true);
   const parentReady = true;
   const [wantMemory, setWantMemory] = useState(false);
@@ -104,6 +120,8 @@ export default function Call() {
     const p = loadPrefs();
     const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     /* eslint-disable react-hooks/set-state-in-effect -- one-time read of device storage after mount */
+    setHeroPref(p.hero);
+    setIntroSeen(p.introSeen);
     setAvatarMode(reduce ? "classic" : p.avatar === "classic" ? "classic" : "live");
     setDemo(p.demo);
     setAllowCamera(p.camera);
@@ -153,6 +171,7 @@ export default function Call() {
     attempts: 0,
     reconnecting: false,
     draining: false,
+    heroName: "NEURO-SPIDER",
   });
 
   /** Moves the hero to its next conversation state. */
@@ -240,7 +259,7 @@ export default function Call() {
     try { s.session?.close(); } catch {}
     s.recorder?.stop();
     s.stream?.getTracks().forEach((t) => t.stop());
-    const lines = s.transcript.map((t) => `${t.role === "user" ? "Дете" : "NEURO-SPIDER"}: ${t.text}`).join("\n");
+    const lines = s.transcript.map((t) => `${t.role === "user" ? "Дете" : s.heroName}: ${t.text}`).join("\n");
     const finish = () => s.player?.close();
     if (s.memory) {
       void s.memory.stop().then(({ blob, ext }) => {
@@ -407,15 +426,17 @@ export default function Call() {
       setError("Нямаме достъп до микрофона" + (allowCamera ? " или камерата" : "") + ". Разрешете го в настройките на браузъра и опитайте пак.");
       return;
     }
-    // Created inside the click so the browser lets it play sound.
-    s.player = new AudioPlayer();
+    // Created inside the click so the browser lets it play sound; after an intro it was made on that click.
+    if (!s.player || s.player.ctx.state === "closed") s.player = new AudioPlayer();
+    void s.player.ctx.resume().catch(() => {});
+    s.heroName = hero.name;
 
     let data: SessionInfo;
     try {
       const res = await fetch("/api/session", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ parentConsent: consent, demo, child: demo ? undefined : loadPrefs().child }),
+        body: JSON.stringify({ parentConsent: consent, demo, hero: hero.id, child: demo ? undefined : loadPrefs().child }),
       });
       data = await res.json();
       if (!res.ok) throw new Error((data as unknown as { error?: string }).error || `HTTP ${res.status}`);
@@ -440,7 +461,7 @@ export default function Call() {
           },
           onLine: (text) => pushTranscript("model", text),
           onEnd: () => endCall("assistant"),
-        }, loadPrefs().child.name) as unknown as Session;
+        }, loadPrefs().child.name, family ? hero.name : "") as unknown as Session;
       } else {
         s.token = data.token;
         s.model = data.model;
@@ -560,7 +581,32 @@ export default function Call() {
     step();
 
     cue("(СЦЕНА: Клиентът се свърза по видео. Започни разговора.)", true);
-  }, [allowCamera, connectLive, consent, cue, demo, endCall, pushTranscript, send, wantMemory]);
+  }, [allowCamera, connectLive, consent, cue, demo, endCall, family, hero, pushTranscript, send, wantMemory]);
+
+  /** „Обади се“: before the first call with this hero, its intro plays full-screen; then the call starts. */
+  const onCallClick = useCallback(() => {
+    const url = introUrl(hero, clips.urls);
+    if (!shouldPlayIntro(introSeen, hero.id, url)) return void startCall();
+    // Unlock audio on this tap: the call starts later, after the video, without a new tap.
+    const s = r.current;
+    if (!s.player || s.player.ctx.state === "closed") s.player = new AudioPlayer();
+    setIntroSrc(url);
+    setPhase("intro");
+  }, [clips.urls, hero, introSeen, startCall]);
+
+  const onIntroDone = useCallback((end: IntroEnd) => {
+    if (introCountsAsSeen(end)) {
+      const next = updatePrefs((p) => ({ introSeen: markIntroSeen(p.introSeen, hero.id) }));
+      setIntroSeen(next.introSeen);
+    }
+    setIntroSrc(null);
+    void startCall();
+  }, [hero.id, startCall]);
+
+  const replayIntro = () => {
+    const next = updatePrefs((p) => ({ introSeen: resetIntro(p.introSeen, hero.id) }));
+    setIntroSeen(next.introSeen);
+  };
 
   // Attach the camera preview once the call screen is mounted.
   useEffect(() => {
@@ -590,29 +636,33 @@ export default function Call() {
 
   const mmss = `${String(Math.floor(elapsed / 60)).padStart(2, "0")}:${String(elapsed % 60).padStart(2, "0")}`;
 
-  if (phase === "lobby" || phase === "connecting") {
+  if (phase === "intro" && introSrc) {
+    return <IntroPlayer src={introSrc} heroName={hero.name} onDone={onIntroDone} />;
+  }
+
+  if (phase === "lobby" || phase === "connecting" || phase === "intro") {
     return (
       <main className={styles.lobby}>
-        {clips.urls["scene-idle"] && (
+        {heroUrls["scene-idle"] && (
           <>
-            <video src={clips.urls["scene-idle"]} className={styles.lobbyBg} autoPlay loop muted playsInline aria-hidden />
+            <video src={heroUrls["scene-idle"]} className={styles.lobbyBg} autoPlay loop muted playsInline aria-hidden />
             <div className={styles.lobbyShade} aria-hidden />
           </>
         )}
         <div className={styles.card}>
           <div className={styles.portraitWrap}>
-            {clips.urls.idle || clips.urls["scene-idle"] ? (
-              <video src={clips.urls.idle ?? clips.urls["scene-idle"]} poster={hero.src || undefined} className={styles.portrait} autoPlay loop muted playsInline />
-            ) : hero.src ? (
+            {heroUrls.idle || heroUrls["scene-idle"] ? (
+              <video src={heroUrls.idle ?? heroUrls["scene-idle"]} poster={heroPhoto} className={styles.portrait} autoPlay loop muted playsInline />
+            ) : heroPhoto ? (
               // eslint-disable-next-line @next/next/no-img-element
-              <img src={hero.src} alt="" width={168} height={168} fetchPriority="high" decoding="async" className={styles.portrait} />
+              <img src={heroPhoto} alt="" width={168} height={168} fetchPriority="high" decoding="async" className={styles.portrait} />
             ) : (
               <div className={`${styles.portrait} ${styles.portraitEmpty}`} aria-hidden />
             )}
             <span className={styles.onlineDot} aria-hidden />
           </div>
-          <h1 className={styles.title}>NEURO-SPIDER</h1>
-          {parentReady && clips.ready && !clips.hasAny && !clips.hasScene && !hero.src ? (
+          <h1 className={styles.title}>{hero.name}</h1>
+          {parentReady && clips.ready && family && !heroHasAny && !heroHasScene && !heroPhoto ? (
             <p className={styles.muted}>Героят още няма видеа. Родител: отвори „Настройки“ и избери клиповете (само веднъж).</p>
           ) : (
             parentReady && <p className={styles.muted}>Готов е за ново приключение!</p>
@@ -620,11 +670,17 @@ export default function Call() {
 
           {parentReady && (
             <>
-              <button className={`${styles.start} ${styles.big}`} onClick={startCall} disabled={phase === "connecting"}>
+              <button className={`${styles.start} ${styles.big}`} onClick={onCallClick} disabled={phase !== "lobby"}>
                 <span aria-hidden>📞 </span>
                 {phase === "connecting" ? "Свързване…" : "Обади се на героя"}
               </button>
-              <a href="/setup" className={styles.heroLink} style={{ display: "block", marginTop: 14 }}>Настройки (за родителя)</a>
+              <div className={styles.lobbyLinks}>
+                <a href="/start" className={styles.heroLink}>Смени героя</a>
+                {introSeen[hero.id] && introUrl(hero, clips.urls) && (
+                  <button type="button" className={styles.heroLink} onClick={replayIntro}>Пусни интрото отново</button>
+                )}
+                <a href="/setup" className={styles.heroLink}>Настройки (за родителя)</a>
+              </div>
             </>
           )}
           {error && <p className={styles.error}>{error}</p>}
@@ -636,9 +692,9 @@ export default function Call() {
   if (phase === "ended") {
     return (
       <main className={styles.lobby}>
-        {clips.urls["scene-idle"] && (
+        {heroUrls["scene-idle"] && (
           <>
-            <video src={clips.urls["scene-idle"]} className={styles.lobbyBg} autoPlay loop muted playsInline aria-hidden />
+            <video src={heroUrls["scene-idle"]} className={styles.lobbyBg} autoPlay loop muted playsInline aria-hidden />
             <div className={styles.lobbyShade} aria-hidden />
           </>
         )}
@@ -670,9 +726,11 @@ export default function Call() {
   }
 
   const mood = env?.mood ?? "calm";
+  // The built-in character always uses the live avatar; the family hero follows the parent's setting.
+  const liveAvatar = !family || avatarMode === "live";
   // Which clip plays: a one-shot gesture first, then speech, then the mood of the scene.
   const wanted: ClipKind = oneShot ?? (speaking ? "talk" : mood === "alert" ? "jump" : mood === "tense" ? "think" : "idle");
-  const activeClip: ClipKind = [wanted, speaking ? "talk" : "idle", "idle", "talk"].find((k) => clips.urls[k as ClipKind]) as ClipKind ?? "idle";
+  const activeClip: ClipKind = [wanted, speaking ? "talk" : "idle", "idle", "talk"].find((k) => heroUrls[k as ClipKind]) as ClipKind ?? "idle";
   // Full-scene clips (hero already inside the city) replace the hero card and the background.
   const sceneWanted = (oneShot ? `scene-${oneShot === "jump" ? "alert" : oneShot}` : speaking ? "scene-talk" : mood === "alert" ? "scene-alert" : mood === "tense" ? "scene-think" : "scene-idle") as AnyKind;
   // Missing moments fall back to the closest clip that exists, so a partial pack still feels alive.
@@ -684,20 +742,20 @@ export default function Call() {
     "scene-wave": ["scene-talk"],
   };
   const sceneActive =
-    ([sceneWanted, ...(SCENE_FALLBACK[sceneWanted] ?? []), speaking ? "scene-talk" : "scene-idle", "scene-idle", "scene-talk"] as AnyKind[]).find((k) => clips.urls[k]) ?? "scene-idle";
+    ([sceneWanted, ...(SCENE_FALLBACK[sceneWanted] ?? []), speaking ? "scene-talk" : "scene-idle", "scene-idle", "scene-talk"] as AnyKind[]).find((k) => heroUrls[k]) ?? "scene-idle";
   const sceneBg = (info?.template.id ? clips.urls[`bg-${info.template.id}` as AnyKind] : undefined) ?? null;
   return (
     <main className={styles.call}>
       <div className={styles.stage} style={{ background: env?.background }}>
         <div className={`${styles.shake} ${shot === "web" ? styles.hit : ""}`}>
         {/* Wide-shot surround: the same scene, blurred, so the sky and light match the hero. */}
-        {(clips.hasScene ? clips.urls["scene-idle"] : sceneBg) && (
-          <video src={(clips.hasScene ? clips.urls["scene-idle"] : sceneBg) ?? undefined} className={styles.cineBack} autoPlay loop muted playsInline aria-hidden />
+        {(heroHasScene ? heroUrls["scene-idle"] : sceneBg) && (
+          <video src={(heroHasScene ? heroUrls["scene-idle"] : sceneBg) ?? undefined} className={styles.cineBack} autoPlay loop muted playsInline aria-hidden />
         )}
         <div className={styles.cine} data-shot={shot}>
-        {avatarMode === "live" ? (
+        {liveAvatar ? (
           <>
-            {!clips.hasScene && (
+            {!heroHasScene && (
               <>
                 <div className={styles.backdropDark} aria-hidden />
                 {sceneBg && <video key={sceneBg} src={sceneBg} className={styles.sceneBg} autoPlay loop muted playsInline aria-hidden />}
@@ -706,9 +764,10 @@ export default function Call() {
             )}
             <div className={styles.avatar}>
               <LiveAvatar
-                urls={clips.urls}
-                scene={clips.hasScene}
-                photo={hero.src || undefined}
+                name={hero.name}
+                urls={heroUrls}
+                scene={heroHasScene}
+                photo={heroPhoto}
                 state={avState}
                 mood={mood}
                 glowColor={MOOD_COLOR[mood]}
@@ -720,9 +779,9 @@ export default function Call() {
               />
             </div>
           </>
-        ) : clips.hasScene ? (
+        ) : heroHasScene ? (
           <div className={styles.avatar} ref={glowRef} style={{ ["--glow" as string]: MOOD_COLOR[mood] }}>
-            <HeroStage urls={clips.urls} kinds={SCENE_KINDS} full active={sceneActive} onOneShotEnd={() => setOneShot(null)} />
+            <HeroStage name={hero.name} urls={heroUrls} kinds={SCENE_KINDS} full active={sceneActive} onOneShotEnd={() => setOneShot(null)} />
           </div>
         ) : (
         <>
@@ -730,11 +789,11 @@ export default function Call() {
         {sceneBg && <video key={sceneBg} src={sceneBg} className={styles.sceneBg} autoPlay loop muted playsInline aria-hidden />}
         <div className={styles.sceneShade} aria-hidden />
         <div className={styles.avatar} ref={glowRef} style={{ ["--glow" as string]: MOOD_COLOR[mood] }}>
-          {clips.hasAny ? (
-            <HeroStage urls={clips.urls} active={activeClip} poster={hero.src || undefined} onOneShotEnd={() => setOneShot(null)} />
-          ) : hero.src ? (
+          {heroHasAny ? (
+            <HeroStage name={hero.name} urls={heroUrls} active={activeClip} poster={heroPhoto} onOneShotEnd={() => setOneShot(null)} />
+          ) : heroPhoto ? (
             // eslint-disable-next-line @next/next/no-img-element
-            <img src={hero.src} alt="NEURO-SPIDER" className={styles.avatarPhoto} />
+            <img src={heroPhoto} alt={hero.name} className={styles.avatarPhoto} />
           ) : null}
         </div>
         </>
@@ -746,7 +805,7 @@ export default function Call() {
         <header className={styles.top}>
           <div className={styles.name}>{info?.template.persona.name}</div>
           <div className={styles.meta}>
-            <span className={styles.recDot} /> {avatarMode === "live" ? STATE_STATUS[avState] : status} · {mmss} · {env?.name}
+            <span className={styles.recDot} /> {liveAvatar ? STATE_STATUS[avState] : status} · {mmss} · {env?.name}
           </div>
         </header>
         {allowCamera && (

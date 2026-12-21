@@ -9,6 +9,8 @@ import HeroStage from "./HeroStage";
 import styles from "./LiveAvatar.module.css";
 
 type Props = {
+  /** The hero's name, for screen readers. */
+  name?: string;
   /** Real hero videos from the private clip store. */
   urls: Partial<Record<AnyKind, string>>;
   /** Use full-scene clips (hero already in the city). */
@@ -37,7 +39,7 @@ const FALLBACK_PORTRAIT = "/avatars/neurospider/neurospider.svg";
  * by the actual output audio. Not phoneme lip sync: Gemini Live gives no
  * phoneme timing, and NEURO-SPIDER has a visor, not a mouth.
  */
-export default function LiveAvatar({ urls, scene, photo, state, mood, glowColor, oneShot, alert, voiceLevel, micLevel, onOneShotEnd }: Props) {
+export default function LiveAvatar({ name = "NEURO-SPIDER", urls, scene, photo, state, mood, glowColor, oneShot, alert, voiceLevel, micLevel, onOneShotEnd }: Props) {
   const rootRef = useRef<HTMLDivElement>(null);
   const stateRef = useRef(state);
   const levels = useRef({ voiceLevel, micLevel });
@@ -87,7 +89,7 @@ export default function LiveAvatar({ urls, scene, photo, state, mood, glowColor,
       data-state={state}
       style={{ ["--rgb" as string]: glowColor }}
       role="img"
-      aria-label={`NEURO-SPIDER: ${STATE_LABEL[state]}`}
+      aria-label={`${name}: ${STATE_LABEL[state]}`}
     >
       <div className={styles.frame}>
         {clip ? (
@@ -97,6 +99,7 @@ export default function LiveAvatar({ urls, scene, photo, state, mood, glowColor,
             full={scene}
             active={clip}
             poster={photo}
+            name={name}
             onOneShotEnd={onOneShotEnd}
           />
         ) : (

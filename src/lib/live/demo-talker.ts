@@ -18,7 +18,8 @@ const LINES = [
   "Браво! Ти си страхотен помощник.",
 ];
 
-export function createDemoSession(hooks: DemoHooks, childName = "") {
+/** heroName replaces the default introduction, e.g. for the family hero. */
+export function createDemoSession(hooks: DemoHooks, childName = "", heroName = "") {
   let closed = false;
   let i = 0;
 
@@ -43,7 +44,9 @@ export function createDemoSession(hooks: DemoHooks, childName = "") {
     sendClientContent(arg: { turns?: unknown; turnComplete?: boolean }) {
       if (arg.turnComplete) {
         const line = LINES[i++ % LINES.length];
-        say(i === 1 && childName ? line.replace("Здравей!", `Здравей, ${childName}!`) : line);
+        let text = i === 1 && childName ? line.replace("Здравей!", `Здравей, ${childName}!`) : line;
+        if (heroName) text = text.replace("НЕЙРО-ПАЯК", heroName);
+        say(text);
       }
     },
     sendRealtimeInput() {},

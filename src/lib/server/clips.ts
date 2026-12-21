@@ -8,7 +8,9 @@ import { del, get, list, put } from "@vercel/blob";
 export const HERO_KINDS = ["idle", "talk", "wave", "jump", "think", "celebrate"] as const;
 export const SCENE_KINDS = ["scene-idle", "scene-talk", "scene-wave", "scene-think", "scene-celebrate", "scene-alert", "scene-goodbye"] as const;
 export const BG_KINDS = ["bg-city-rooftops", "bg-city-neon-night", "bg-city-bridge-builders"] as const;
-export const KINDS = [...HERO_KINDS, ...SCENE_KINDS, ...BG_KINDS] as const;
+/** The family hero's first-call intro. */
+export const INTRO_KINDS = ["intro"] as const;
+export const KINDS = [...HERO_KINDS, ...SCENE_KINDS, ...BG_KINDS, ...INTRO_KINDS] as const;
 export type Kind = (typeof KINDS)[number];
 export const isKind = (v: string): v is Kind => (KINDS as readonly string[]).includes(v);
 

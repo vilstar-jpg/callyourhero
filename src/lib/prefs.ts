@@ -5,20 +5,53 @@
  * Demo mode is the default until the parent switches to live (Gemini) mode.
  */
 import { EMPTY_CHILD, type Child } from "./child";
+import { DEFAULT_HERO_ID, isHeroId, type HeroId } from "./heroes";
+import type { IntroSeen } from "./intro";
 /** "live": real hero videos follow the conversation state and voice; "classic": the earlier clip switching. */
 export type AvatarMode = "live" | "classic";
-export type Prefs = { consent: boolean; demo: boolean; camera: boolean; memory: boolean; avatar: AvatarMode; child: Child };
+export type Prefs = {
+  consent: boolean;
+  demo: boolean;
+  camera: boolean;
+  memory: boolean;
+  avatar: AvatarMode;
+  child: Child;
+  /** The hero picked on /start. */
+  hero: HeroId;
+  /** Heroes whose first-call intro this device has played. */
+  introSeen: IntroSeen;
+};
 const KEY = "cyh_prefs_v1";
-export const DEFAULT_PREFS: Prefs = { consent: false, demo: true, camera: false, memory: false, avatar: "live", child: EMPTY_CHILD };
+export const DEFAULT_PREFS: Prefs = { consent: false, demo: true, camera: false, memory: false, avatar: "live", child: EMPTY_CHILD, hero: DEFAULT_HERO_ID, introSeen: {} };
 
 export function loadPrefs(): Prefs {
   try {
     const raw = localStorage.getItem(KEY);
-    if (raw) return { ...DEFAULT_PREFS, ...(JSON.parse(raw) as Partial<Prefs>) };
+    if (raw) return normalizePrefs(JSON.parse(raw));
   } catch {
     /* storage blocked or corrupt: start fresh */
   }
   return DEFAULT_PREFS;
+}
+
+/** Fills in defaults and drops values an older or edited copy may hold. */
+export function normalizePrefs(raw: unknown): Prefs {
+  const p = { ...DEFAULT_PREFS, ...(raw && typeof raw === "object" ? (raw as Partial<Prefs>) : {}) };
+  if (!isHeroId(p.hero)) p.hero = DEFAULT_HERO_ID;
+  const seen: IntroSeen = {};
+  if (p.introSeen && typeof p.introSeen === "object") {
+    for (const [k, v] of Object.entries(p.introSeen)) if (isHeroId(k) && v === true) seen[k] = true;
+  }
+  p.introSeen = seen;
+  return p;
+}
+
+/** Reads, changes and saves in one step, so two screens never overwrite each other's fields. */
+export function updatePrefs(patch: (p: Prefs) => Partial<Prefs>): Prefs {
+  const cur = loadPrefs();
+  const next = { ...cur, ...patch(cur) };
+  savePrefs(next);
+  return next;
 }
 
 export function savePrefs(p: Prefs) {
