@@ -1,3 +1,5 @@
+> **Architecture status:** This document contains the original architecture proposal and historical assumptions, not a guarantee of current implementation. The actual repository is a single Next.js application. For the current character/runtime boundary and verified live-avatar gap, use `docs/neurospider/LIVE_AVATAR_SPEC.md`.
+
 # CallYourHero / NEURO-SPIDER — архитектура и план за репото (предложение, 20.12.2026)
 
 ## Цел (както я разбирам)
@@ -49,3 +51,7 @@ docs/                анализ, архитектура, решения
 - Режисьорът поддържа Gemini (по подразбиране) и DeepSeek (`DIRECTOR_PROVIDER`). За деца препоръката е Gemini (данните остават при един доставчик с платени условия).
 - Монорепо структурата е опростена до едно Next.js приложение. Ще се раздели, когато има втори клиент (напр. мобилно приложение).
 - Аудио pipeline-ът е адаптиран от `google-gemini/live-api-web-console` (Apache-2.0).
+
+## Current NeuroSpider implementation boundary
+
+The original character profile is stored in `src/lib/character/neurospider.ts` and injected by `src/lib/prompt.ts`. A project-authored SVG is the default portrait. Optional media must be uploaded by an authorised parent and stored privately; no default third-party video pack is bundled. The conversation remains Gemini Live audio, not a complete live-rendered video avatar. Do not describe the current stage as lip-synchronised video until that pipeline has been implemented and measured.

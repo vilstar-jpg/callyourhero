@@ -1,3 +1,5 @@
+> **Rights and scope notice:** This document records a historical technical inspection of a third-party CodiVibes build. It is not a licence, proof of ownership or permission to copy/redeploy its source, portrait, media, UI or backend. The old `legacy/codivibes/` snapshot and its portrait are removed from the current product tree because their provenance and redistribution rights were not established. Do not restore them without written permission and a recorded licence. The notes below are historical observations only.
+
 # CallYourHero — анализ на текущия проект (20.12.2026)
 
 Източник: публичният build на https://d1nnx5nh7quwkg.cloudfront.net/ и API-то му. Само четене, нищо не е променяно.
@@ -48,3 +50,7 @@ AI видео-асистент в браузъра („видео разгово
 2. Паролата за админа беше споделена в чат — смени я след миграцията.
 3. Запис на видео/глас на клиенти → GDPR: нужно е изрично съгласие, политика за поверителност и срок на съхранение (сега има само кратко „уведомление“).
 4. Без rate limiting на публичните действия → риск от изразходване на кредити.
+
+## Current rights-handling status
+
+The historical observations above are retained for migration context only. The current product must use the project-authored NeuroSpider profile, SVG artwork and new mission copy. The old portrait and unverified video pack are not approved product assets. Removing them from the current tree does not erase older Git objects or public clones; history sanitisation is a separate maintenance operation requiring a verified backup and coordinated force-push.

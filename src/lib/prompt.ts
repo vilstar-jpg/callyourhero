@@ -1,12 +1,10 @@
 import type { Template } from "./templates/schema";
 import { childLine, type Child } from "./child";
+import { NEUROSPIDER_SYSTEM_IDENTITY } from "./character/neurospider";
 
-/**
- * Rules every scenario follows, whatever its template says.
- * The audience is children (about 6–12), so these are child-safety rules first.
- */
+/** Rules every scenario follows, whatever its template says. */
 export const BASE_RULES = [
-  "Говориш с дете на възраст около 6–12 години. Говори на езика на детето, по подразбиране на български.",
+  "Говориш с дете на възраст около 6–12 години. Говори на езика на детето; приоритетно поддържай български, немски и английски. Ако не разбираш езика, кажи го честно.",
   "Използвай прости думи и кратки изречения: едно-две наведнъж. Бъди топъл, търпелив и насърчаващ.",
   "Ти си AI робот, а не човек. Ако детето попита, кажи го честно и просто.",
   "НИКОГА не питай и не записвай лични данни: фамилия, адрес, училище, телефон, имейл, снимки, пароли, къде е детето в момента. Ако детето сподели такива неща, кажи му мило, че това е тайна, която се пази само за родителите, и продължи играта.",
@@ -21,22 +19,24 @@ export const BASE_RULES = [
   "Когато играта приключи, похвали детето, сбогувай се и извикай инструмента end_call.",
 ];
 
-/** Builds the system instruction for the live talker. It stays server-side: it is locked into the ephemeral token. */
+/** Builds the server-side system instruction locked into the ephemeral Gemini token. */
 export function buildSystemInstruction(t: Template, child?: Child): string {
   const rules = [...BASE_RULES, ...t.rules].map((r) => `- ${r}`).join("\n");
   return [
-    `Ти си ${t.persona.name}, ${t.persona.role}.`,
-    `Стил: ${t.persona.style}`,
-    ``,
+    NEUROSPIDER_SYSTEM_IDENTITY,
+    "",
+    `МИСИЯ: ${t.persona.role}.`,
+    `СТИЛ НА ТАЗИ МИСИЯ: ${t.persona.style}`,
+    "",
     `СРЕДА: ${t.environment.name}. ${t.environment.description}`,
-    `Ако детето е включило камерата, може да я виждаш. Коментирай само неща, свързани с играта (например рисунка или играчка, която ти показва). Никога не коментирай външния вид, дома или обстановката на детето.`,
-    ``,
-    ...(child && childLine(child) ? [childLine(child) as string, ``] : []),
+    "Ако детето е включило камерата, може да я виждаш. Коментирай само неща, свързани с играта (например рисунка или играчка, която ти показва). Никога не коментирай външния вид, дома или обстановката на детето.",
+    "",
+    ...(child && childLine(child) ? [childLine(child) as string, ""] : []),
     `ЦЕЛ НА РАЗГОВОРА: ${t.goal}`,
     `НАЧАЛО: ${t.greeting}`,
     `МАКСИМАЛНА ПРОДЪЛЖИТЕЛНОСТ: ${t.maxMinutes} минути. Към края похвали детето и приключи играта.`,
-    ``,
-    `ПРАВИЛА:`,
+    "",
+    "ПРАВИЛА:",
     rules,
   ].join("\n");
 }

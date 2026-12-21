@@ -40,3 +40,7 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# Non-public character media and retired third-party snapshot
+/private-clips/
+/legacy/codivibes/
