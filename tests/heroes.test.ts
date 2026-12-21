@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { availableHeroes, DEFAULT_HERO_ID, HERO_IDS, HEROES, introUrl, isHeroId, resolveHero } from "@/lib/heroes";
+import { availableHeroes, DEFAULT_HERO_ID, HERO_IDS, HEROES, heroClips, introUrl, isHeroId, resolveHero } from "@/lib/heroes";
+import { ALL_KINDS, neuroKind } from "@/lib/hero-clips";
+import { KINDS } from "@/lib/server/clips";
 import { buildSystemInstruction } from "@/lib/prompt";
 import { TEMPLATES } from "@/lib/templates";
 import { NEUROSPIDER_PROFILE } from "@/lib/character/neurospider";
@@ -16,10 +18,10 @@ describe("hero registry", () => {
     expect(DEFAULT_HERO_ID).toBe("neurospider");
   });
 
-  it("ships only public assets for NeuroSpider and nothing private in the repo for the family hero", () => {
+  it("keeps every hero video in the private store, never as a public file", () => {
     const ns = HEROES.neurospider;
     expect(ns.avatar).toBe("live");
-    expect(ns.introVideo).toEqual({ source: "public", src: "/intro/intro-neurospider.mp4" });
+    expect(ns.introVideo).toEqual({ source: "family-clip", kind: "intro-neurospider" });
     expect(ns.portrait.source).toBe("public");
     const classic = HEROES.classic;
     expect(classic.avatar).toBe("family-clips");
@@ -41,10 +43,25 @@ describe("hero registry", () => {
     expect(isHeroId("__proto__")).toBe(false);
   });
 
-  it("finds the intro: public path always, family clip only when uploaded", () => {
-    expect(introUrl(HEROES.neurospider, {})).toBe("/intro/intro-neurospider.mp4");
+  it("finds each hero's own intro, only when uploaded", () => {
+    expect(introUrl(HEROES.neurospider, { intro: "/api/clips/intro?v=1" })).toBeNull();
+    expect(introUrl(HEROES.neurospider, { "intro-neurospider": "/n" })).toBe("/n");
     expect(introUrl(HEROES.classic, {})).toBeNull();
     expect(introUrl(HEROES.classic, { intro: "/api/clips/intro?v=1" })).toBe("/api/clips/intro?v=1");
+  });
+
+  it("shows NeuroSpider's own clip in the call and never the family hero's", () => {
+    const store = { idle: "/i", "scene-idle": "/s", "live-neurospider": "/n" };
+    expect(heroClips(HEROES.neurospider, store)).toEqual({ "scene-idle": "/n" });
+    expect(heroClips(HEROES.neurospider, { "scene-idle": "/s" })).toEqual({});
+    expect(heroClips(HEROES.classic, store)).toEqual(store);
+  });
+
+  it("routes NeuroSpider's files by name and keeps client and server kinds equal", () => {
+    expect(neuroKind("intro-neurospider.mp4")).toBe("intro-neurospider");
+    expect(neuroKind("live-neurospider (1).mp4")).toBe("live-neurospider");
+    expect(neuroKind("intro.mp4")).toBeNull();
+    expect([...KINDS].sort()).toEqual([...ALL_KINDS].sort());
   });
 
   it("gives each hero its own identity in the prompt, with the same safety rules", () => {

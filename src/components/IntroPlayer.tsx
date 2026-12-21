@@ -7,6 +7,8 @@ import styles from "./Call.module.css";
 type Props = {
   src: string;
   heroName: string;
+  /** The intro is over and the call is connecting: hold the last picture until the call takes over. */
+  connecting: boolean;
   /** Called once: the video ended, was skipped, or could not be loaded. */
   onDone: (end: IntroEnd) => void;
 };
@@ -17,14 +19,17 @@ type Props = {
  * plays muted with a button to turn the sound on. A missing file hands over
  * to the call at once.
  */
-export default function IntroPlayer({ src, heroName, onDone }: Props) {
+export default function IntroPlayer({ src, heroName, connecting, onDone }: Props) {
   const ref = useRef<HTMLVideoElement>(null);
   const done = useRef(false);
   const [muted, setMuted] = useState(false);
   const finish = (end: IntroEnd) => {
     if (done.current) return;
     done.current = true;
-    ref.current?.pause();
+    const v = ref.current;
+    v?.pause();
+    // A skip jumps to the closing picture, which is where the call starts.
+    if (v && end === "skipped" && Number.isFinite(v.duration)) v.currentTime = Math.max(0, v.duration - 0.05);
     onDone(end);
   };
   const finishRef = useRef(finish);
@@ -66,6 +71,9 @@ export default function IntroPlayer({ src, heroName, onDone }: Props) {
         onEnded={() => finish("ended")}
         onError={() => finish("missing")}
       />
+      {connecting ? (
+        <p className={styles.introWait} role="status">Свързване…</p>
+      ) : (
       <div className={styles.introBar}>
         {muted && (
           <button type="button" className={styles.introBtn} onClick={unmute}>
@@ -76,6 +84,7 @@ export default function IntroPlayer({ src, heroName, onDone }: Props) {
           Пропусни
         </button>
       </div>
+      )}
     </main>
   );
 }

@@ -28,6 +28,8 @@ export default function HeroPicker() {
 
   /** The family hero's picture: their photo, else a frame of the idle clip. */
   const picture = (h: Hero) => {
+    const own = h.callClip && clips.urls[h.callClip];
+    if (own) return <video src={`${own}#t=0.1`} className={styles.heroImg} muted playsInline preload="metadata" aria-hidden />;
     // eslint-disable-next-line @next/next/no-img-element -- small local portrait, no optimisation needed
     if (h.portrait.source === "public") return <img src={h.portrait.src} alt="" className={styles.heroImg} />;
     // eslint-disable-next-line @next/next/no-img-element -- private data URL from the family store

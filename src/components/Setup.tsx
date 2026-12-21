@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useHeroImage } from "@/lib/hero-image";
-import { useHeroClips, assignClips, CLIP_KINDS, CLIP_LABELS, SCENE_KINDS, SCENE_LABELS, BG_KINDS, BG_LABELS, INTRO_LABELS } from "@/lib/hero-clips";
+import { useHeroClips, assignClips, CLIP_KINDS, CLIP_LABELS, SCENE_KINDS, SCENE_LABELS, BG_KINDS, BG_LABELS, INTRO_LABELS, NEURO_KINDS, NEURO_LABELS, neuroKind } from "@/lib/hero-clips";
 import { loadPrefs, savePrefs, clearPrefs, DEFAULT_PREFS, type Prefs } from "@/lib/prefs";
 import styles from "./Call.module.css";
 
@@ -26,7 +26,10 @@ export default function Setup() {
   /** One pick for the whole pack: scene-* are scenes, roof/neon/bridge/bg are city backgrounds, the rest are hero clips. */
   async function onPack(files: FileList | null) {
     if (!files?.length) return;
-    const all = Array.from(files);
+    const picked = Array.from(files);
+    const neuro = picked.filter((f) => neuroKind(f.name));
+    if (neuro.length) await onNeuro(neuro);
+    const all = picked.filter((f) => !neuro.includes(f));
     const intro = all.find((f) => /intro|интро/i.test(f.name));
     if (intro) await onIntro(intro);
     const rest = all.filter((f) => f !== intro);
@@ -42,6 +45,29 @@ export default function Setup() {
     if (scene.length) await onVideos(dt(scene), "scene");
     if (bg.length) await onVideos(dt(bg), "bg");
     if (hero.length) await onVideos(dt(hero), "hero");
+  }
+
+  /** NeuroSpider's own videos, told apart by file name: the intro and the clip for the call. */
+  async function onNeuro(files: File[]) {
+    if (!files.length) return;
+    setMsg("");
+    const saved: string[] = [];
+    const notes: string[] = [];
+    for (const file of files) {
+      const kind = neuroKind(file.name);
+      if (!kind) {
+        notes.push(`${file.name}: името трябва да е intro-neurospider или live-neurospider`);
+        continue;
+      }
+      try {
+        const where = await clips.choose(kind, file);
+        saved.push(NEURO_LABELS[kind]);
+        if (where === "device") notes.push(`${file.name}: остава само на това устройство`);
+      } catch (err) {
+        notes.push(`${file.name}: ${(err as Error).message === "too-big" ? "над 30 MB" : "не може да се отвори"}`);
+      }
+    }
+    setMsg([saved.length ? `NeuroSpider е зареден: ${saved.join(", ")}.` : "", ...notes].filter(Boolean).join(" "));
   }
 
   /** The family hero's intro: one video, played full-screen before the first call with that hero. */
@@ -199,6 +225,16 @@ export default function Setup() {
           </label>
           <span className={styles.heroPickText}>
             Едно видео ({INTRO_LABELS.intro}). Пуска се на цял екран само първия път; после може да се пусне отново от „Избери герой“. Пази се в частното хранилище, не в кода. Заредено: {clips.urls.intro ? "да" : "не"}
+          </span>
+        </div>
+        <div className={styles.heroPick}>
+          <span className={styles.heroPickText}>Видеа на NeuroSpider</span>
+          <label className={styles.heroBtn}>
+            Избери двете видеа
+            <input type="file" accept="video/*" multiple hidden data-testid="neuro" onChange={(e) => { void onNeuro(Array.from(e.target.files ?? [])); e.target.value = ""; }} />
+          </label>
+          <span className={styles.heroPickText}>
+            Файловете intro-neurospider.mp4 (преди първото обаждане) и live-neurospider.mp4 (по време на разговора). Пазят се в частното хранилище, не в кода. Заредени: {NEURO_KINDS.filter((k) => clips.urls[k]).map((k) => NEURO_LABELS[k]).join(", ") || "няма"}
           </span>
         </div>
         {msg && <p className={styles.muted} role="status">{msg}</p>}

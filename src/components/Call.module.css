@@ -142,6 +142,8 @@ video.avatarPhoto { background: #000; }
 .lobbyShade { position: absolute; inset: 0; background: radial-gradient(90% 70% at 50% 40%, rgba(7,11,20,0.2), rgba(7,11,20,0.78)); }
 @keyframes fadeIn { from { opacity: 0; } }
 .stage { animation: stageIn 0.9s ease both; }
+/* Straight from the intro's last picture: no fade through black. */
+.stageDirect, .stageDirect .clip { animation: none; transition: none; }
 @keyframes stageIn { from { opacity: 0; filter: brightness(0.4); } }
 @media (prefers-reduced-motion: reduce) { .lobbyBg, .stage { animation: none; } }
 
@@ -184,6 +186,10 @@ video.avatarPhoto { background: #000; }
 /* ---------- first-call intro (full screen, skippable) ---------- */
 .intro { position: fixed; inset: 0; z-index: 50; background: #000; display: grid; place-items: center; }
 .introVideo { width: 100%; height: 100%; object-fit: contain; background: #000; }
+/* On a phone the intro fills the screen, framed like the call that follows. */
+@media (max-aspect-ratio: 3 / 4) { .introVideo { object-fit: cover; } }
+.introWait { position: absolute; left: 0; right: 0; bottom: max(32px, env(safe-area-inset-bottom)); margin: 0; text-align: center;
+  color: #fff; font: 600 16px var(--body); text-shadow: 0 1px 8px rgba(0, 0, 0, 0.8); }
 .introBar { position: absolute; left: 0; right: 0; bottom: 0; display: flex; justify-content: flex-end; gap: 10px; flex-wrap: wrap;
   padding: 16px max(16px, env(safe-area-inset-right)) max(20px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
   background: linear-gradient(transparent, rgba(0, 0, 0, 0.6)); }

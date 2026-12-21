@@ -2,8 +2,8 @@
  * The heroes a child can call. Plain data plus pure helpers, so the server
  * (session prompt), the client (picker, call) and the tests share one list.
  *
- * "neurospider" is the original, project-authored character and ships with
- * public assets only. "classic" is the family's own hero: its portrait, clips
+ * "neurospider" is the original, project-authored character: a public portrait,
+ * plus an intro and a call clip that live only in the private clip store. "classic" is the family's own hero: its portrait, clips
  * and intro live in the private clip store behind the family gate and are
  * never bundled in this public repository.
  */
@@ -19,7 +19,7 @@ export type MediaSource =
   /** A file in /public, served at this path. It may be missing until delivered. */
   | { source: "public"; src: string }
   /** A clip of this kind in the private clip store (/api/clips/<kind>). */
-  | { source: "family-clip"; kind: "intro" }
+  | { source: "family-clip"; kind: "intro" | "intro-neurospider" }
   /** The parent's own hero photo (private store, see hero-image.ts). */
   | { source: "family-photo" };
 
@@ -31,6 +31,8 @@ export type Hero = {
   portrait: MediaSource;
   introVideo: MediaSource;
   avatar: AvatarKind;
+  /** Private full-scene clip shown during the call, if this hero has its own. */
+  callClip?: "live-neurospider";
   /** Offered only when the family has uploaded hero clips or scenes. */
   needsFamilyClips: boolean;
 };
@@ -41,9 +43,10 @@ export const HEROES: Record<HeroId, Hero> = {
     name: "NEURO-SPIDER",
     tagline: "Робот-паяк пазител. Мисли бързо и пази града.",
     portrait: { source: "public", src: "/avatars/neurospider/neurospider.svg" },
-    // Delivered later; the call must work without it.
-    introVideo: { source: "public", src: "/intro/intro-neurospider.mp4" },
+    // Uploaded once at /setup, never committed; the call works without them.
+    introVideo: { source: "family-clip", kind: "intro-neurospider" },
     avatar: "live",
+    callClip: "live-neurospider",
     needsFamilyClips: false,
   },
   classic: {
@@ -68,6 +71,16 @@ export function availableHeroes(hasFamilyClips: boolean): Hero[] {
 export function resolveHero(id: unknown, hasFamilyClips: boolean): Hero {
   const hero = isHeroId(id) ? HEROES[id] : HEROES[DEFAULT_HERO_ID];
   return availableHeroes(hasFamilyClips).includes(hero) ? hero : HEROES[DEFAULT_HERO_ID];
+}
+
+/**
+ * The videos a hero may show in the call. The family hero uses the family's
+ * clips; a hero with its own call clip shows it as a full scene.
+ */
+export function heroClips(hero: Hero, clips: Partial<Record<string, string>>): Partial<Record<string, string>> {
+  if (hero.avatar === "family-clips") return clips;
+  const own = hero.callClip && clips[hero.callClip];
+  return own ? { "scene-idle": own } : {};
 }
 
 /**
