@@ -11,8 +11,12 @@ import { useHeroImage } from "@/lib/hero-image";
 import { createDemoSession } from "@/lib/live/demo-talker";
 import { useHeroClips, SCENE_KINDS, type AnyKind, type ClipKind } from "@/lib/hero-clips";
 import HeroStage from "./HeroStage";
+import LiveAvatar from "./LiveAvatar";
+import { avatarReducer, timedEvent, LateAudioGate, type AvatarEvent, type AvatarState } from "@/lib/avatar/state";
+import { UtteranceDetector } from "@/lib/avatar/signal";
+import { goAwayDrainMs, onCloseAction, retryDelayMs } from "@/lib/live/resume";
 import { PhoneFrame, WebSplat, SELFIE_AT_MS, type Shot } from "./Cinematic";
-import { loadPrefs } from "@/lib/prefs";
+import { loadPrefs, type AvatarMode } from "@/lib/prefs";
 import { MemoryRecorder } from "@/lib/live/memory";
 import styles from "./Call.module.css";
 
@@ -27,6 +31,18 @@ type SessionInfo = {
 type Phase = "lobby" | "connecting" | "call" | "ended";
 
 const DIRECTOR_EVERY_MS = 30_000;
+/** How long a scene signal shows the hero's alert reaction. */
+const ALERT_MS = 2500;
+/** The hero counts as done speaking after this much silence from the player. */
+const SPEECH_DONE_QUIET_MS = 250;
+const STATE_STATUS: Record<AvatarState, string> = {
+  IDLE: "Свързване…",
+  LISTENING: "Слуша",
+  THINKING: "Мисли",
+  SPEAKING: "Говори",
+  INTERRUPTED: "Слуша",
+  RECONNECTING: "Свързвам отново…",
+};
 const VIDEO_FPS = 1;
 const MOOD_COLOR: Record<Environment["mood"], string> = {
   calm: "61,220,151",
@@ -80,9 +96,15 @@ export default function Call() {
   const [oneShot, setOneShot] = useState<ClipKind | null>(null);
   const [speaking, setSpeaking] = useState(false);
   const speakingRef = useRef(false);
+  // Realistic live hero (default) vs the earlier clip switching; reduced motion uses the earlier one.
+  const [avatarMode, setAvatarMode] = useState<AvatarMode>("live");
+  const [avState, setAvState] = useState<AvatarState>("IDLE");
+  const [alert, setAlert] = useState(false);
   useEffect(() => {
     const p = loadPrefs();
+    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     /* eslint-disable react-hooks/set-state-in-effect -- one-time read of device storage after mount */
+    setAvatarMode(reduce ? "classic" : p.avatar === "classic" ? "classic" : "live");
     setDemo(p.demo);
     setAllowCamera(p.camera);
     setWantMemory(p.memory);
@@ -117,7 +139,49 @@ export default function Call() {
     demoSpeaking: false,
     memory: null as MemoryRecorder | null,
     callId: "",
+    // Avatar state machine (mirrored in avState for rendering).
+    av: "IDLE" as AvatarState,
+    avAt: 0,
+    gate: new LateAudioGate(),
+    utter: new UtteranceDetector(),
+    quietSince: 0,
+    // Session resumption: latest handle, socket generation, retry count.
+    token: "",
+    model: "",
+    handle: null as string | null,
+    gen: 0,
+    attempts: 0,
+    reconnecting: false,
+    draining: false,
   });
+
+  /** Moves the hero to its next conversation state. */
+  const send = useCallback((ev: AvatarEvent) => {
+    const s = r.current;
+    const next = avatarReducer(s.av, ev);
+    if (next === s.av) return;
+    s.av = next;
+    s.avAt = performance.now();
+    setAvState(next);
+  }, []);
+
+  /** Cuts the hero off at once: audio queue, speaking light and any late chunks of that answer. */
+  const interruptHero = useCallback(() => {
+    const s = r.current;
+    s.player?.interrupt();
+    s.gate.interrupt(performance.now());
+    setOneShot(null);
+    send({ type: "INTERRUPTED" });
+  }, [send]);
+
+  const voiceLevel = useCallback(() => {
+    const s = r.current;
+    // Demo mode has no real audio: a gentle synthetic level keeps the light alive.
+    if (s.demoSpeaking) return 0.3 + 0.25 * Math.abs(Math.sin(performance.now() / 110));
+    return s.player?.level() ?? 0;
+  }, []);
+  const micLevel = useCallback(() => r.current.recorder?.level() ?? 0, []);
+  const reconnectRef = useRef<() => void>(() => {});
 
   /** Sends a stage cue the talker reacts to but never reads aloud. */
   const cue = useCallback((text: string, respondNow: boolean) => {
@@ -146,14 +210,14 @@ export default function Call() {
       const flag = checkChildTurn(turn.text);
       if (flag && turn.flag !== flag) {
         turn.flag = flag;
-        if (flag === "distress") r.current.player?.interrupt();
+        if (flag === "distress") interruptHero();
         r.current.session?.sendClientContent({
           turns: [{ role: "user", parts: [{ text: GUARD_CUES[flag] }] }],
           turnComplete: true,
         });
       }
     }
-  }, []);
+  }, [interruptHero]);
 
   const endCall = useCallback((reason: string) => {
     const s = r.current;
@@ -162,6 +226,8 @@ export default function Call() {
     s.timers.forEach(clearTimeout);
     s.intervals.forEach(clearInterval);
     cancelAnimationFrame(s.raf);
+    s.gen++; // later socket events belong to no call
+    send({ type: "CALL_END" });
     if (s.callId) {
       void fetch(`/api/calls/${s.callId}`, {
         method: "POST",
@@ -191,22 +257,32 @@ export default function Call() {
     }
     setEndReason(reason);
     setPhase("ended");
-  }, []);
+  }, [send]);
 
   const onMessage = useCallback(
     (msg: LiveServerMessage) => {
       const s = r.current;
       const content = msg.serverContent;
-      if (content?.interrupted) s.player?.interrupt();
+      if (msg.setupComplete) s.attempts = 0; // the socket is healthy again
+      const upd = msg.sessionResumptionUpdate;
+      if (upd?.resumable && upd.newHandle) s.handle = upd.newHandle;
+      if (content?.interrupted) interruptHero();
       for (const part of content?.modelTurn?.parts ?? []) {
         if (part.inlineData?.data && part.inlineData.mimeType?.startsWith("audio/")) {
+          // Chunks of an answer the child already cut off are dropped, not played.
+          if (!s.gate.accept(performance.now())) continue;
           s.player?.play(part.inlineData.data);
+          send({ type: "MODEL_AUDIO" });
           setStatus("Говори");
         }
       }
-      if (content?.inputTranscription?.text) pushTranscript("user", content.inputTranscription.text);
+      if (content?.inputTranscription?.text) {
+        s.gate.childSpoke();
+        pushTranscript("user", content.inputTranscription.text);
+      }
       if (content?.outputTranscription?.text) pushTranscript("model", content.outputTranscription.text);
       if (content?.turnComplete) {
+        s.gate.turnComplete();
         setStatus("Слуша");
         if (s.endRequested) s.timers.push(setTimeout(() => endCall("assistant"), 1500));
       }
@@ -220,10 +296,101 @@ export default function Call() {
           functionResponses: [{ id: fc.id, name: fc.name, response: { status: "ok" } }],
         });
       }
-      if (msg.goAway) console.warn("[live] server will close soon", msg.goAway);
+      if (msg.goAway && !s.draining) {
+        // Let the hero finish the sentence (at most 60% of the warning, 15 s), then resume on a new socket.
+        s.draining = true;
+        const gen = s.gen;
+        const deadline = Date.now() + goAwayDrainMs(msg.goAway.timeLeft);
+        const tick = () => {
+          if (s.ended || s.gen !== gen) return void (s.draining = false);
+          if (s.player?.speaking && Date.now() < deadline) return void s.timers.push(setTimeout(tick, 100));
+          s.draining = false;
+          // Without a handle there is nothing to resume: the server's close ends the call as before.
+          if (s.handle) reconnectRef.current();
+        };
+        tick();
+      }
     },
-    [endCall, pushTranscript],
+    [endCall, interruptHero, pushTranscript, send],
   );
+
+  /** Opens a Gemini Live socket; with a handle it continues the same conversation. */
+  const connectLive = useCallback(
+    async (handle: string | null): Promise<Session> => {
+      const s = r.current;
+      const gen = ++s.gen;
+      // Loaded only when a live call starts, so the start screen stays light.
+      const { GoogleGenAI, Modality } = await import("@google/genai");
+      // Resumption works with the same ephemeral token, even with uses: 1.
+      const ai = new GoogleGenAI({ apiKey: s.token, httpOptions: { apiVersion: "v1beta" } });
+      return ai.live.connect({
+        model: s.model,
+        // Everything else (prompt, voice, tools) is locked into the token on the server.
+        config: { responseModalities: [Modality.AUDIO], ...(handle ? { sessionResumption: { handle } } : {}) },
+        callbacks: {
+          onmessage: (m) => {
+            if (gen === r.current.gen) onMessage(m);
+          },
+          onerror: (e) => {
+            console.warn("[live] error", e);
+            r.current.lastError = e instanceof ErrorEvent ? e.message : "";
+          },
+          onclose: (e) => {
+            const cur = r.current;
+            // Keep the server's reason: it says whether the key, model or request was refused.
+            const info = [e?.code, e?.reason || cur.lastError].filter(Boolean).join(" ");
+            console.warn("[live] closed", info);
+            const action = onCloseAction({ ended: cur.ended, swapping: gen !== cur.gen, handle: cur.handle });
+            if (action !== "ignore") setCloseInfo(info);
+            if (action === "reconnect") reconnectRef.current();
+            else if (action === "end") endCall("disconnected");
+          },
+        },
+      });
+    },
+    [endCall, onMessage],
+  );
+
+  /** Replaces the socket with a resumed one: up to 3 tries (0.4 / 1.2 / 2.5 s), then the call ends as before. */
+  const reconnect = useCallback(async () => {
+    const s = r.current;
+    if (s.ended || s.reconnecting) return;
+    s.reconnecting = true;
+    send({ type: "RECONNECTING" });
+    setStatus("Свързвам отново…");
+    s.player?.interrupt();
+    s.utter.reset();
+    const old = s.session;
+    s.session = null;
+    s.gen++; // the old socket's late events are ignored from here on
+    try { old?.close(); } catch {}
+    for (;;) {
+      const wait = retryDelayMs(s.attempts);
+      if (wait === null || s.ended) break;
+      s.attempts++;
+      await new Promise<void>((res) => s.timers.push(setTimeout(res, wait)));
+      if (s.ended) break;
+      try {
+        const session = await connectLive(s.handle);
+        if (s.ended) {
+          try { session.close(); } catch {}
+          break;
+        }
+        s.session = session;
+        s.reconnecting = false;
+        send({ type: "RECONNECTED" });
+        setStatus("Слуша");
+        return;
+      } catch (e) {
+        console.warn("[live] reconnect failed", s.attempts, e);
+      }
+    }
+    s.reconnecting = false;
+    if (!s.ended) endCall("disconnected");
+  }, [connectLive, endCall, send]);
+  useEffect(() => {
+    reconnectRef.current = () => void reconnect();
+  }, [reconnect]);
 
   const startCall = useCallback(async () => {
     setError("");
@@ -268,34 +435,16 @@ export default function Call() {
         s.session = createDemoSession({
           onSpeaking: (on) => {
             r.current.demoSpeaking = on;
+            send({ type: on ? "MODEL_AUDIO" : "MODEL_DONE" });
             setStatus(on ? "Говори" : "Слуша");
           },
           onLine: (text) => pushTranscript("model", text),
           onEnd: () => endCall("assistant"),
         }, loadPrefs().child.name) as unknown as Session;
       } else {
-        // Loaded only when a live call starts, so the start screen stays light.
-        const { GoogleGenAI, Modality } = await import("@google/genai");
-        const ai = new GoogleGenAI({ apiKey: data.token, httpOptions: { apiVersion: "v1beta" } });
-        s.session = await ai.live.connect({
-          model: data.model,
-          // Everything else (prompt, voice, tools) is locked into the token on the server.
-          config: { responseModalities: [Modality.AUDIO] },
-          callbacks: {
-            onmessage: onMessage,
-            onerror: (e) => {
-              console.warn("[live] error", e);
-              r.current.lastError = e instanceof ErrorEvent ? e.message : "";
-            },
-            onclose: (e) => {
-              // Keep the server's reason: it says whether the key, model or request was refused.
-              const info = [e?.code, e?.reason || r.current.lastError].filter(Boolean).join(" ");
-              console.warn("[live] closed", info);
-              setCloseInfo(info);
-              endCall("disconnected");
-            },
-          },
-        });
+        s.token = data.token;
+        s.model = data.model;
+        s.session = await connectLive(null);
       }
     } catch (e) {
       console.error(e);
@@ -304,6 +453,7 @@ export default function Call() {
     }
 
     setPhase("call");
+    send({ type: "CALL_START" });
     // Keep the phone screen awake during the call (ignored where unsupported).
     try {
       void navigator.wakeLock?.request("screen").then((l) => { wakeRef.current = l; }).catch(() => {});
@@ -345,6 +495,9 @@ export default function Call() {
       s.timers.push(
         setTimeout(() => {
           if (ev.environment) setEnv((cur) => (cur ? { ...cur, ...ev.environment } : cur));
+          // Scene signal: a short, visible reaction from the hero.
+          setAlert(true);
+          s.timers.push(setTimeout(() => setAlert(false), ALERT_MS));
           cue(`(СЦЕНА: ${ev.cue})`, true);
         }, ev.atSec * 1000),
       );
@@ -378,22 +531,36 @@ export default function Call() {
     s.timers.push(setTimeout(() => { setOneShot("celebrate"); cue("(СЦЕНА: Остава една минута. Обобщи и се сбогувай.)", true); }, maxMs - 60_000));
     s.timers.push(setTimeout(() => endCall("time-limit"), maxMs + 60_000));
 
-    // Glow driven by the assistant's real voice level
+    // Glow driven by the assistant's real voice level; also drives the hero's state from the audio.
     const step = () => {
       if (s.ended) return;
+      const now = performance.now();
+      // The child's mic level marks the start and end of their turn (level meter only, nothing stored).
+      const heard = s.utter.feed(s.recorder?.level() ?? 0, now);
+      if (heard === "start") {
+        s.gate.childSpoke();
+        send({ type: "CHILD_SPEECH_START" });
+      } else if (heard === "end") send({ type: "CHILD_SPEECH_END" });
+      // The hero is done once the queued audio has played out.
+      if (s.av === "SPEAKING" && !s.demoSpeaking && !s.player?.speaking) {
+        s.quietSince ||= now;
+        if (now - s.quietSince >= SPEECH_DONE_QUIET_MS) send({ type: "MODEL_DONE" });
+      } else s.quietSince = 0;
+      const timed = timedEvent(s.av, s.avAt, now);
+      if (timed) send(timed);
       const lvl = s.demoSpeaking ? 0.5 : (s.player?.level() ?? 0);
       if (glowRef.current) glowRef.current.style.setProperty("--lvl", lvl.toFixed(2));
-      const now = lvl > 0.04;
-      if (now !== speakingRef.current) {
-        speakingRef.current = now;
-        setSpeaking(now);
+      const talking = lvl > 0.04;
+      if (talking !== speakingRef.current) {
+        speakingRef.current = talking;
+        setSpeaking(talking);
       }
       s.raf = requestAnimationFrame(step);
     };
     step();
 
     cue("(СЦЕНА: Клиентът се свърза по видео. Започни разговора.)", true);
-  }, [allowCamera, consent, cue, demo, endCall, onMessage, pushTranscript, wantMemory]);
+  }, [allowCamera, connectLive, consent, cue, demo, endCall, pushTranscript, send, wantMemory]);
 
   // Attach the camera preview once the call screen is mounted.
   useEffect(() => {
@@ -528,7 +695,32 @@ export default function Call() {
           <video src={(clips.hasScene ? clips.urls["scene-idle"] : sceneBg) ?? undefined} className={styles.cineBack} autoPlay loop muted playsInline aria-hidden />
         )}
         <div className={styles.cine} data-shot={shot}>
-        {clips.hasScene ? (
+        {avatarMode === "live" ? (
+          <>
+            {!clips.hasScene && (
+              <>
+                <div className={styles.backdropDark} aria-hidden />
+                {sceneBg && <video key={sceneBg} src={sceneBg} className={styles.sceneBg} autoPlay loop muted playsInline aria-hidden />}
+                <div className={styles.sceneShade} aria-hidden />
+              </>
+            )}
+            <div className={styles.avatar}>
+              <LiveAvatar
+                urls={clips.urls}
+                scene={clips.hasScene}
+                photo={hero.src || undefined}
+                state={avState}
+                mood={mood}
+                glowColor={MOOD_COLOR[mood]}
+                oneShot={oneShot}
+                alert={alert}
+                voiceLevel={voiceLevel}
+                micLevel={micLevel}
+                onOneShotEnd={() => setOneShot(null)}
+              />
+            </div>
+          </>
+        ) : clips.hasScene ? (
           <div className={styles.avatar} ref={glowRef} style={{ ["--glow" as string]: MOOD_COLOR[mood] }}>
             <HeroStage urls={clips.urls} kinds={SCENE_KINDS} full active={sceneActive} onOneShotEnd={() => setOneShot(null)} />
           </div>
@@ -554,7 +746,7 @@ export default function Call() {
         <header className={styles.top}>
           <div className={styles.name}>{info?.template.persona.name}</div>
           <div className={styles.meta}>
-            <span className={styles.recDot} /> {status} · {mmss} · {env?.name}
+            <span className={styles.recDot} /> {avatarMode === "live" ? STATE_STATUS[avState] : status} · {mmss} · {env?.name}
           </div>
         </header>
         {allowCamera && (
