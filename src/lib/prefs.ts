@@ -5,9 +5,11 @@
  * Demo mode is the default until the parent switches to live (Gemini) mode.
  */
 import { EMPTY_CHILD, type Child } from "./child";
-export type Prefs = { consent: boolean; demo: boolean; camera: boolean; memory: boolean; child: Child };
+/** "live": real hero videos follow the conversation state and voice; "classic": the earlier clip switching. */
+export type AvatarMode = "live" | "classic";
+export type Prefs = { consent: boolean; demo: boolean; camera: boolean; memory: boolean; avatar: AvatarMode; child: Child };
 const KEY = "cyh_prefs_v1";
-export const DEFAULT_PREFS: Prefs = { consent: false, demo: true, camera: false, memory: false, child: EMPTY_CHILD };
+export const DEFAULT_PREFS: Prefs = { consent: false, demo: true, camera: false, memory: false, avatar: "live", child: EMPTY_CHILD };
 
 export function loadPrefs(): Prefs {
   try {

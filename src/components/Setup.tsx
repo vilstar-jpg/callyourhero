@@ -76,6 +76,10 @@ export default function Setup() {
             <input type="checkbox" checked={prefs.memory} onChange={(e) => update({ memory: e.target.checked })} />
             <span>Записвай спомен (аудио и текст), само на това устройство.</span>
           </label>
+          <label className={styles.check}>
+            <input type="checkbox" checked={prefs.avatar !== "classic"} onChange={(e) => update({ avatar: e.target.checked ? "live" : "classic" })} />
+            <span>Жив герой: истинските видеа следят разговора (слуша, мисли, говори) и светлината следва гласа му. Изключено = старото превключване на клиповете. При „намалено движение“ в телефона винаги е изключено.</span>
+          </label>
           <button type="button" className={styles.heroLink} onClick={() => { clearPrefs(); setPrefs(DEFAULT_PREFS); setMsg("Съгласието е изтрито. Ще бъде поискано пак."); }}>
             Изтрий съгласието и започни отначало
           </button>

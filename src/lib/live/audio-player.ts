@@ -4,18 +4,22 @@
  * Adapted from google-gemini/live-api-web-console (Apache-2.0), see NOTICE.
  */
 import { base64ToInt16 } from "./pcm";
+import { rmsLevel } from "@/lib/avatar/signal";
 
 export class AudioPlayer {
   readonly ctx: AudioContext;
   readonly analyser: AnalyserNode;
   private nextAt = 0;
   private sources = new Set<AudioBufferSourceNode>();
+  private levelBuf: Uint8Array<ArrayBuffer>;
 
   constructor(sampleRate = 24000) {
     this.ctx = new AudioContext({ sampleRate });
     this.analyser = this.ctx.createAnalyser();
     this.analyser.fftSize = 512;
+    this.analyser.smoothingTimeConstant = 0;
     this.analyser.connect(this.ctx.destination);
+    this.levelBuf = new Uint8Array(this.analyser.fftSize);
   }
 
   get speaking() {
@@ -47,16 +51,11 @@ export class AudioPlayer {
     this.nextAt = 0;
   }
 
-  /** 0..1 loudness of what is playing right now. */
+  /** 0..1 loudness of what is audible right now (raw; the avatar smooths it). */
   level(): number {
-    const data = new Uint8Array(this.analyser.fftSize);
-    this.analyser.getByteTimeDomainData(data);
-    let sum = 0;
-    for (const v of data) {
-      const x = (v - 128) / 128;
-      sum += x * x;
-    }
-    return Math.min(1, Math.sqrt(sum / data.length) * 4);
+    if (this.sources.size === 0) return 0;
+    this.analyser.getByteTimeDomainData(this.levelBuf);
+    return rmsLevel(this.levelBuf);
   }
 
   close() {

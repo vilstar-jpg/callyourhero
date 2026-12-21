@@ -2,7 +2,24 @@
 
 ## Current verified product state
 
-The current app is a Next.js client using Gemini Live audio over the existing live session. It can show a static portrait or optional parent-uploaded video clips. The current Gemini session is configured for audio output; there is no verified phoneme-level lip sync or continuous generated video avatar in this implementation.
+The app is a Next.js client using Gemini Live audio. The default hero renderer is the **realistic live avatar** (`src/components/LiveAvatar.tsx`): the real recorded NEURO-SPIDER videos from the private clip store (full scenes or hero clips), or the parent's photo, or the original portrait as a last fallback. No drawn or cartoon animation is used; the parent asked for a realistic hero.
+
+What is live:
+
+- **State-driven video.** A pure state machine (`src/lib/avatar/state.ts`) follows the conversation from Gemini Live events and the microphone level. Each state picks a real clip (`src/lib/avatar/pose.ts`): listening, thinking, speaking, interrupted (listening clip, hard cut), reconnecting (dimmed, label „Свързвам отново…“). Scene signals from the schedule and the mood also pick clips.
+- **Light follows the real voice.** The visor/aura light, brightness and a very small framing change are driven every animation frame by the actual output audio amplitude from an `AnalyserNode` on the playback graph, smoothed with an envelope follower (attack ~35 ms, release ~130 ms).
+- **Listening reacts to the child.** A level meter on the microphone (an `AnalyserNode`, no recording) makes the hero "lean in" and detects the end of the child's utterance (hysteresis, 150 ms minimum speech, 700 ms hang time).
+- **Barge-in.** Gemini's `interrupted` event (and Guardian distress) stops the audio queue at once, drops the speaking light to zero in the same frame, cuts the clip in 0.12 s, and a gate drops late audio chunks of the interrupted answer.
+- **Autonomy.** The client keeps the latest `sessionResumptionUpdate` handle. On `goAway` the hero finishes the sentence (at most 60% of the warning time, max 15 s), then a new socket resumes with the same handle and the same ephemeral token (Google documents that this works even with `uses: 1`). An unexpected close with a handle reconnects at once; up to 3 attempts (0.4 / 1.2 / 2.5 s), then the call ends as before.
+
+What is **not** true, stated plainly:
+
+- This is **amplitude-driven, not phoneme-level lip sync.** Gemini Live returns audio and text transcription but no phoneme or viseme timing. NEURO-SPIDER has a visor, not a mouth, so the visor light is the speaking signal.
+- The **video itself is pre-recorded.** Clips are switched by state in real time; the frames are not generated to match the words. Frame-accurate generated video would need a paid real-time avatar service, which is not part of this build (see the acceptance criteria below).
+- **Audio-to-light latency has not been measured on a device.** It is one animation frame plus the analyser window (~21 ms at 24 kHz, 512 samples) by design, but no on-device measurement exists yet.
+- Session resumption and `goAway` handling are written against the documented API and covered by unit tests of the pure helpers; a real `goAway` has not yet been observed in a test call.
+
+Fallbacks: the earlier clip/portrait renderer is kept. The parent can switch it on in Setup („Жив герой“ off), and it is always used when the device asks for reduced motion.
 
 ## Character engine boundary
 

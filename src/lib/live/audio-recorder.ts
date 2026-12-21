@@ -3,6 +3,7 @@
  * Adapted from google-gemini/live-api-web-console (Apache-2.0), see NOTICE.
  */
 import { bytesToBase64 } from "./pcm";
+import { rmsLevel } from "@/lib/avatar/signal";
 
 // Runs in the audio thread. Sends ~100 ms chunks of PCM16.
 const WORKLET = `
@@ -29,6 +30,9 @@ export class AudioRecorder {
   private ctx?: AudioContext;
   private node?: AudioWorkletNode;
   private source?: MediaStreamAudioSourceNode;
+  /** Level meter only: reads the live mic loudness, never stores audio. */
+  private analyser?: AnalyserNode;
+  private levelBuf?: Uint8Array<ArrayBuffer>;
   muted = false;
 
   constructor(private onChunk: (base64Pcm: string) => void) {}
@@ -44,10 +48,23 @@ export class AudioRecorder {
     };
     this.source = this.ctx.createMediaStreamSource(stream);
     this.source.connect(this.node);
+    this.analyser = this.ctx.createAnalyser();
+    this.analyser.fftSize = 512;
+    this.analyser.smoothingTimeConstant = 0;
+    this.levelBuf = new Uint8Array(this.analyser.fftSize);
+    this.source.connect(this.analyser);
+  }
+
+  /** 0..1 loudness of the child's microphone right now (0 when muted). */
+  level(): number {
+    if (this.muted || !this.analyser || !this.levelBuf) return 0;
+    this.analyser.getByteTimeDomainData(this.levelBuf);
+    return rmsLevel(this.levelBuf);
   }
 
   stop() {
     this.source?.disconnect();
+    this.analyser?.disconnect();
     this.node?.disconnect();
     this.ctx?.close().catch(() => {});
   }
