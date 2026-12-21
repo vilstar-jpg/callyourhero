@@ -1,6 +1,14 @@
 import type { Template } from "./templates/schema";
 import { childLine, type Child } from "./child";
 import { NEUROSPIDER_SYSTEM_IDENTITY } from "./character/neurospider";
+import { CLASSIC_SYSTEM_IDENTITY } from "./character/classic";
+import { DEFAULT_HERO_ID, type HeroId } from "./heroes";
+
+/** Each hero's identity; the mission, environment and safety rules are shared. */
+const HERO_IDENTITY: Record<HeroId, string> = {
+  neurospider: NEUROSPIDER_SYSTEM_IDENTITY,
+  classic: CLASSIC_SYSTEM_IDENTITY,
+};
 
 /** Rules every scenario follows, whatever its template says. */
 export const BASE_RULES = [
@@ -20,10 +28,10 @@ export const BASE_RULES = [
 ];
 
 /** Builds the server-side system instruction locked into the ephemeral Gemini token. */
-export function buildSystemInstruction(t: Template, child?: Child): string {
+export function buildSystemInstruction(t: Template, child?: Child, hero: HeroId = DEFAULT_HERO_ID): string {
   const rules = [...BASE_RULES, ...t.rules].map((r) => `- ${r}`).join("\n");
   return [
-    NEUROSPIDER_SYSTEM_IDENTITY,
+    HERO_IDENTITY[hero],
     "",
     `МИСИЯ: ${t.persona.role}.`,
     `СТИЛ НА ТАЗИ МИСИЯ: ${t.persona.style}`,

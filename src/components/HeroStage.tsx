@@ -12,11 +12,13 @@ type Props = {
   /** Full-scene mode: the video fills the whole stage instead of a card. */
   full?: boolean;
   poster?: string;
+  /** The hero's name, for screen readers. */
+  name?: string;
   onOneShotEnd: () => void;
 };
 
 /** One <video> per available clip; the active one fades in over the others. */
-export default function HeroStage({ urls, active, kinds = CLIP_KINDS, full, poster, onOneShotEnd }: Props) {
+export default function HeroStage({ urls, active, kinds = CLIP_KINDS, full, poster, name = "NEURO-SPIDER", onOneShotEnd }: Props) {
   const refs = useRef<Partial<Record<AnyKind, HTMLVideoElement | null>>>({});
 
   useEffect(() => {
@@ -35,7 +37,7 @@ export default function HeroStage({ urls, active, kinds = CLIP_KINDS, full, post
   }, [active, kinds]);
 
   return (
-    <div className={`${styles.clipStack} ${full ? styles.clipFull : ""}`} role="img" aria-label="NEURO-SPIDER">
+    <div className={`${styles.clipStack} ${full ? styles.clipFull : ""}`} role="img" aria-label={name}>
       {kinds.map((kind) =>
         urls[kind] ? (
           <video

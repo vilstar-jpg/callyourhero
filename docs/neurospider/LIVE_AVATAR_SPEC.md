@@ -49,3 +49,9 @@ A future renderer must synchronise the avatar with the actual audio stream or ph
 - Barge-in interrupts audio and animation without waiting for the current response to finish.
 - No new third-party provider or recurring cost before latency, data processing terms, licensing and per-minute cost are documented.
 - No child video/audio recording is introduced without a separate privacy and legal review.
+
+## Heroes, intro and story (hero select)
+
+- **Registry.** `src/lib/heroes.ts` lists the heroes: `neurospider` (default, original character, LiveAvatar with public assets only) and `classic` (the family's own hero: private clips, photo and intro from the gated clip store; offered only when the family has clips). The choice is saved in prefs (`hero`) on /start and sent to `/api/session`, which picks the hero's identity for the system prompt. Safety rules, Guardian and the parent gate are shared and unchanged.
+- **First-call intro.** Before the first call with a hero, its intro plays full-screen (sound allowed by the tap; muted with a „Пусни звука“ button if the browser refuses; „Пропусни“ always visible). Seen-per-hero lives in prefs (`introSeen`); a missing file does not count as seen. „Пусни интрото отново“ in the lobby and on /start clears it. NeuroSpider: `public/intro/intro-neurospider.mp4`. Family hero: clip kind `intro` in the private store, uploaded in /setup.
+- **Story.** `/story` shows `public/story/neurospider-glava-1.pdf` (stable path; the file grows with new chapters) with open and download links, and a short message while the file is missing.

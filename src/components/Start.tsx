@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useHeroClips } from "@/lib/hero-clips";
 import { loadPrefs, DEFAULT_PREFS, type Prefs } from "@/lib/prefs";
+import HeroPicker from "./HeroPicker";
 import styles from "./site/Site.module.css";
 
 /** Parent onboarding: shows what is ready and what is still missing, then sends them to the call. */
@@ -18,7 +19,7 @@ export default function Start() {
   const steps = [
     { ok: prefs.consent, title: "Съгласие на родителя", text: "Дава се на екрана преди първото обаждане.", href: "/", cta: "Към обаждането" },
     { ok: Boolean(prefs.child.name), title: "Име на детето (по желание)", text: "Героят поздравява по име. Пази се само на това устройство.", href: "/setup", cta: "Въведи име" },
-    { ok: clips.hasAny || clips.hasScene, title: "Видеа на героя", text: "Качват се веднъж от родителя и после работят на всички устройства.", href: "/setup", cta: "Качи видеата" },
+    { ok: clips.hasAny || clips.hasScene, title: "Видеа на „Нашият герой“ (по желание)", text: "Семейните видеа се качват веднъж от родителя. Тогава може да се избере и „Нашият герой“.", href: "/setup", cta: "Качи видеата" },
     { ok: prefs.demo, title: "Тестов режим е включен", text: "Безплатно, без микрофон. Изключете го в Настройки, за да говори героят на живо.", href: "/setup", cta: "Настройки" },
   ];
   const ready = steps[0].ok;
@@ -28,6 +29,7 @@ export default function Start() {
       <div style={{ maxWidth: 560, textAlign: "left", width: "100%" }}>
         <p className={styles.eyebrow}>За родителя</p>
         <h1 className={styles.h1}>Готови ли сте за първото обаждане?</h1>
+        <HeroPicker />
         <ol className={styles.steps}>
           {steps.map((s, i) => (
             <li key={s.title} className={styles.step}>

@@ -26,3 +26,7 @@ Parents may upload only images and clips they created, own or are licensed to us
 ## Name and trademark
 
 Copyright clearance for artwork and story is separate from trademark clearance for `NEURO-SPIDER` / `NeuroSpider`. The name has historical third-party trademark records and current third-party uses in technology research. Its live status and relevant classes in Germany, the EU, the United States and target markets have not been comprehensively cleared. Do not represent the name as registered, exclusive or legally cleared; obtain an official trademark search before commercial launch or filing.
+
+## Hero intro and story files
+
+`public/intro/intro-neurospider.mp4` and `public/story/neurospider-glava-1.pdf` are public repository files. Add them only when they are project-authored (or licensed for redistribution) and show the original NeuroSpider design. The family hero's intro is uploaded to the private clip store (`intro` kind) and must never be committed.

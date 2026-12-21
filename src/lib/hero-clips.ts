@@ -39,7 +39,10 @@ export const BG_LABELS: Record<(typeof BG_KINDS)[number], string> = {
   "bg-city-neon-night": "неонова нощ",
   "bg-city-bridge-builders": "мост",
 };
-export const ALL_KINDS = [...CLIP_KINDS, ...SCENE_KINDS, ...BG_KINDS] as const;
+/** The family hero's first-call intro, played full-screen once (private storage, like the clips). */
+export const INTRO_KINDS = ["intro"] as const;
+export const INTRO_LABELS: Record<(typeof INTRO_KINDS)[number], string> = { intro: "интро преди първото обаждане" };
+export const ALL_KINDS = [...CLIP_KINDS, ...SCENE_KINDS, ...BG_KINDS, ...INTRO_KINDS] as const;
 export type AnyKind = (typeof ALL_KINDS)[number];
 export const MAX_CLIP_BYTES = 30 * 1024 * 1024;
 
